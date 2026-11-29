@@ -46,12 +46,42 @@
   "advisory_database": "3eebb903ba6c43f60c57dc0e15fa61eef06231d1",
   "reported_dependency_vulnerabilities": 0,
   "limits": [
-    "No native Windows/Linux execution",
     "No implemented or tested OS storage/credential adapters",
-    "No remote CI run",
     "No sustained coverage-guided fuzzing",
     "No independent security audit",
     "No Chromium integration",
     "Windows GNU DLL linking through Zig failed; MSVC static build passed"
+  ],
+  "remote_ci": {
+    "run_url": "https://github.com/quiddance/aven-crypto/actions/runs/46261160134",
+    "commit": "238eeae2bc8318eac3e11066704e766d8cf2fd32",
+    "conclusion": "success",
+    "jobs": [
+      {
+        "name": "native (ubuntu-latest)",
+        "conclusion": "success"
+      },
+      {
+        "name": "native (macos-latest)",
+        "conclusion": "success"
+      },
+      {
+        "name": "msrv",
+        "conclusion": "success"
+      },
+      {
+        "name": "native (windows-latest)",
+        "conclusion": "success"
+      },
+      {
+        "name": "portable",
+        "conclusion": "success"
+      }
+    ],
+    "scope": "Native SDK tests and bindings with fixture storage/credential backends"
+  },
+  "local_phase_only_limits": [
+    "No native Windows/Linux execution",
+    "No remote CI run"
   ]
 }

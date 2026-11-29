@@ -20,9 +20,15 @@ This page records the initial local checks on 29 November 2026. Tests use genera
 | Windows x86-64 MSVC static library | Cross-compiled successfully without SQLite |
 | RustSec dependency check | No reported vulnerabilities or advisory warnings in Cargo.lock; see THIRD_PARTY.md for the database revision |
 
-The Windows GNU source check passed, but a GNU DLL link through Zig failed on its handling of Rust's `.def` linker argument. The MSVC static build is the verified Windows binary path here. No Windows DLL or ARM64 linked library is claimed.
+The Windows GNU source check passed, but a GNU DLL link through Zig failed on its handling of Rust's `.def` linker argument. The MSVC static build is the verified Windows binary path here. Those local cross-builds did not verify a Windows DLL or an ARM64 linked library.
 
-CI is configured to run native Rust/C checks on macOS, Windows and Linux, Swift on macOS, the minimum compiler check, and six cross-target source checks. The results above were collected locally before the first GitHub push. Check the [workflow runs](https://github.com/quiddance/aven-crypto/actions/workflows/ci.yml) for remote results. Local cross-compilation is not native OS execution.
+CI is configured to run native Rust/C checks on macOS, Windows and Linux, Swift on macOS, the minimum compiler check, six cross-target source checks, and a RustSec dependency advisory check that fails on warnings. Workflow permissions are read-only, and a newer push cancels an obsolete run for the same ref. The results above were collected locally before the first GitHub push. Check the [workflow runs](https://github.com/quiddance/aven-crypto/actions/workflows/ci.yml) for remote results. Local cross-compilation is not native OS execution.
+
+## First GitHub run
+
+The [initial private-repository run](https://github.com/quiddance/aven-crypto/actions/runs/46261160134) passed on 29 November 2026 for commit `238eeae2bc8318eac3e11066704e766d8cf2fd32`. All five jobs succeeded: native Ubuntu, macOS and Windows, six-target portability, and Rust 1.89 compatibility. The native jobs ran the Rust test suites and compiled C client; macOS also ran the Swift import check. This establishes native SDK execution with fixture backends, including the Windows DLL, not production storage-adapter qualification.
+
+The current workflow also checks dependency advisories and lints the build without SQLite. Follow the workflow link above for results on later commits.
 
 ## What the tests exercise
 
