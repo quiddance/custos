@@ -1,0 +1,57 @@
+{
+  "date": "2026-11-29",
+  "status": "shared-sdk-verified-native-adapters-unimplemented",
+  "toolchain": "rustc 1.96.0 (ac68faa20 2026-05-25)",
+  "minimum_rust_checked": "1.89.0",
+  "tests": {
+    "unit_and_integration": 40,
+    "readme_doctests": 1,
+    "no_default_features": "passed",
+    "c_fixture": "passed",
+    "swift_import": "passed",
+    "cpp_header": "passed"
+  },
+  "source_checks": [
+    "aarch64-apple-darwin",
+    "x86_64-apple-darwin",
+    "aarch64-pc-windows-msvc",
+    "x86_64-pc-windows-msvc",
+    "aarch64-unknown-linux-gnu",
+    "x86_64-unknown-linux-gnu"
+  ],
+  "source_check_features": "no-default-features",
+  "source_sha256": {
+    "Cargo.toml": "0689738047d236ce507d787bc02286719b52a33db9c8c9a229c3a267b9cc7801",
+    "Cargo.lock": "1ae2fb17650609cd021aead1c5ed942da9ea09b9d67bb383a60b192fe3493340",
+    "src/crypto.rs": "b485537e55fd87ccf0ef9564c6659f76498cdbb32e2b67caf6e085233c966fe2",
+    "src/envelope.rs": "b246db66a78f473f4fe7a3d43c2ac648ad1aaca8eca6155ac4f81f14ec7c0a99",
+    "src/error.rs": "803fe16c62d03ee9c8b5d1651addbac0845228f5fb9218170e9643b441b29165",
+    "src/ffi.rs": "dc572d279a46bfd3c642f099dfc7f033c5649f8ff08bea4126aeb5dd25b499ef",
+    "src/journal.rs": "d5a7b733ad52dc4c681e90084bfae6a2adf6b9a747c00ec4c263c02fe3bd4c4f",
+    "src/lib.rs": "01ad749d25142bba42990a2b662dc8312d7925a1005b37dd0eba7ace396da638",
+    "src/vault.rs": "d73e6acb3b156f92a9d7aee94128bee53539c5d1291000482df2a3ffe71123ec",
+    "include/aven_crypto.h": "f7525e3392bd7d5990b8044b59ce5afe36c6179eafe46193636d745ffe6e864f",
+    "include/module.modulemap": "5e915b642d7c036291f5ed35bdc83a97b66fb7318aeb04c0ed4c647e74ffd411",
+    "tests/ffi_journal.rs": "ca3e7bfdaf97477166cc93bbc82cf2d8530bf8ce9f0c8e70550cf0fcfcf1f026",
+    "tests/journal.rs": "9dddd70453c709832bc9c90246a319f7191d318042bc24f32415e7eb952da8dd",
+    "tests/parser.rs": "f11324ab2a882bbddb54097be0c20e47c379dbc907a075bb59c8579244560890",
+    "tests/recovery.rs": "1162867fa41d7bf32beed7a506c55467e8a4e07e93a823a4eb17aa0ba8348c88",
+    "tests/support/mod.rs": "310c38b4d452d6d24a6b460e7fc395ca898fe2e32d5c9c1842fdc089ef84e44d"
+  },
+  "artifact_sha256": {
+    "target/release/libaven_crypto.dylib": "bf39c0f5048e126d07aedbb6b74412cdcd4b1fb748514c580464616dabf35616",
+    "target/x86_64-unknown-linux-gnu/release/libaven_crypto.so": "85d9fe8febd4d2077e91d68ed33e054a277eb9f65e761fd0e500c7d6195b01f6",
+    "target/x86_64-pc-windows-msvc/release/aven_crypto.lib": "df49b501e7de6b0557288d4c4b7f70c337c4a06cfc5cac08a10dcec15bc1ac09"
+  },
+  "advisory_database": "3eebb903ba6c43f60c57dc0e15fa61eef06231d1",
+  "reported_dependency_vulnerabilities": 0,
+  "limits": [
+    "No native Windows/Linux execution",
+    "No implemented or tested OS storage/credential adapters",
+    "No remote CI run",
+    "No sustained coverage-guided fuzzing",
+    "No independent security audit",
+    "No Chromium integration",
+    "Windows GNU DLL linking through Zig failed; MSVC static build passed"
+  ]
+}

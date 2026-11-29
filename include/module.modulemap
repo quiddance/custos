@@ -1,0 +1,4 @@
+module CAvenCrypto {
+    header "aven_crypto.h"
+    export *
+}
