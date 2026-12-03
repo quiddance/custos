@@ -153,6 +153,8 @@ int main(void) {
   assert(kit.len == 90 && id.len == 16);
   assert(aven_crypto_create(prepared, kit.data, kit.len, &callbacks, &vault) ==
          AVEN_OK);
+  assert(aven_crypto_uses_hardware_authentication(NULL) == UINT32_MAX);
+  assert(aven_crypto_uses_hardware_authentication(vault) == 0);
   aven_crypto_prepared_free(prepared);
   assert(aven_crypto_status(vault) == AVEN_LOCKED);
   assert(command(vault, AVEN_UNLOCK, "wrong password", NULL) ==
@@ -199,6 +201,63 @@ int main(void) {
   aven_crypto_vault_free(vault);
   aven_crypto_buffer_free(&kit);
   aven_crypto_buffer_free(&id);
+  vault = NULL;
+  prepared = NULL;
+  const uint8_t passcode[] = "123456";
+  assert(aven_crypto_validate_application_secret(passcode, 6) == AVEN_OK);
+  assert(aven_crypto_validate_application_secret(passcode, 5) == AVEN_PASSWORD_POLICY);
+  assert(aven_crypto_validate_application_secret(NULL, 1) == AVEN_INVALID);
+  assert(aven_crypto_prepare(passcode, 6, &prepared) == AVEN_PASSWORD_POLICY);
+  for (uint32_t policy = 1; policy <= 2; ++policy) {
+    memset(&f, 0, sizeof(f));
+    uint8_t selected_id[16] = {0};
+    selected_id[0] = (uint8_t)(0x40 + policy);
+    assert(aven_crypto_prepare_for_id(selected_id, 99, NULL, 0, &callbacks,
+                                      &prepared) == AVEN_INVALID);
+    if (policy == 2) {
+      f.has_device = 1;
+      assert(aven_crypto_prepare_for_id(selected_id, 2, NULL, 0, &callbacks,
+                                        &prepared) == AVEN_CONFLICT);
+      f.has_device = 0;
+    }
+    assert(aven_crypto_prepare_for_id(selected_id, policy,
+                                      policy == 1 ? passcode : NULL,
+                                      policy == 1 ? 6 : 0, &callbacks,
+                                      &prepared) == AVEN_OK);
+    assert(aven_crypto_prepared_export(prepared, &kit, &id) == AVEN_OK);
+    assert(id.len == 16 && memcmp(id.data, selected_id, 16) == 0);
+    assert(aven_crypto_create(prepared, kit.data, kit.len, &callbacks,
+                              &vault) == AVEN_OK);
+    aven_crypto_prepared_free(prepared);
+    prepared = NULL;
+    assert(command(vault, policy == 1 ? AVEN_UNLOCK : AVEN_UNLOCK_DEVICE,
+                   policy == 1 ? "123456" : NULL, NULL) == AVEN_OK);
+    assert(command(vault, AVEN_AUTHENTICATE, "incorrect", NULL) != AVEN_OK);
+    assert(command(vault, policy == 1 ? AVEN_AUTHENTICATE : AVEN_AUTHENTICATE_DEVICE,
+                   policy == 1 ? "123456" : NULL, NULL) == AVEN_OK);
+    assert(aven_crypto_status(vault) == AVEN_UNLOCKED);
+    assert(command(vault, AVEN_BEGIN_LOCK, NULL, NULL) == AVEN_OK);
+    assert(command(vault, AVEN_AUTHENTICATE, "123456", NULL) == AVEN_STATE_ERROR);
+    assert(command(vault, AVEN_FINISH_LOCK, NULL, NULL) == AVEN_OK);
+    assert(aven_crypto_authentication_policy(vault) == (policy == 1 ? 1u : 3u));
+    assert(command(vault, policy == 1 ? AVEN_CHANGE_APPLICATION_PASSWORD : AVEN_SET_APPLICATION_PASSWORD_DEVICE,
+                   "123456", policy == 1 ? "654321" : NULL) == AVEN_OK);
+    assert(aven_crypto_authentication_policy(vault) == 1u);
+    assert(command(vault, AVEN_SET_DEVICE_AUTHENTICATION, policy == 1 ? "654321" : "123456", NULL)
+           == (uint32_t)(policy == 1 ? AVEN_OK : AVEN_CONFLICT));
+    assert(aven_crypto_authentication_policy(vault) == (policy == 1 ? 3u : 1u));
+    AvenBuffer reset_out = {NULL, 0};
+    assert(aven_crypto_command(vault, AVEN_RECOVER_APPLICATION_WITH_KIT,
+                               passcode, 6, kit.data, kit.len, &reset_out) == AVEN_OK);
+    aven_crypto_buffer_free(&reset_out);
+    assert(command(vault, AVEN_UNLOCK, "123456", NULL) == AVEN_OK);
+    assert(command(vault, AVEN_BEGIN_LOCK, NULL, NULL) == AVEN_OK);
+    assert(command(vault, AVEN_FINISH_LOCK, NULL, NULL) == AVEN_OK);
+    aven_crypto_vault_free(vault);
+    vault = NULL;
+    aven_crypto_buffer_free(&kit);
+    aven_crypto_buffer_free(&id);
+  }
   puts(
       "C ABI enrollment, device/password unlock, seal retry, restart and "
       "lost-metadata recovery passed");

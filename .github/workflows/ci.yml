@@ -31,12 +31,26 @@ jobs:
           cc -std=c11 -Wall -Wextra -Werror -pedantic -Iinclude examples/c_smoke.c \
             -Ltarget/release -laven_crypto -Wl,-rpath,"$PWD/target/release" -o target/c-smoke
           target/c-smoke
+          cc -std=c11 -Wall -Wextra -Werror -pedantic -Iinclude examples/hardware_smoke.c \
+            -Ltarget/release -laven_crypto -Wl,-rpath,"$PWD/target/release" -o target/hardware-smoke
+          target/hardware-smoke
           c++ -std=c++17 -Wall -Wextra -Werror -pedantic -x c++ -fsyntax-only include/aven_crypto.h
+      - name: Linux TPM contract (isolated software TPMs)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libtss2-dev swtpm pkg-config
+          test_dir=$(mktemp -d)
+          trap 'rm -rf "$test_dir"' EXIT
+          AVEN_TPM_TEST_DIR="$test_dir" sh linux/tests/run.sh
       - name: Swift import (macOS)
         if: runner.os == 'macOS'
         run: |
           swiftc -warnings-as-errors -Iinclude examples/swift_smoke.swift -Ltarget/release -laven_crypto -Xlinker -rpath -Xlinker "$PWD/target/release" -o target/swift-smoke
           target/swift-smoke
+          MACOSX_DEPLOYMENT_TARGET=14.0 cargo +1.96.0 build --release --locked
+          swift test --scratch-path target/swift-macos
       - name: C ABI (Windows MSVC)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -46,6 +60,12 @@ jobs:
           cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" && cl /nologo /W4 /WX /TC /Iinclude examples\c_smoke.c /Fo:target\c-smoke.obj /link /LIBPATH:target\release aven_crypto.dll.lib /OUT:target\release\c-smoke.exe"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & .\target\release\c-smoke.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" && cl /nologo /W4 /WX /TC /Iinclude examples\hardware_smoke.c /Fo:target\hardware-smoke.obj /link /LIBPATH:target\release aven_crypto.dll.lib /OUT:target\release\hardware-smoke.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & .\target\release\hardware-smoke.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" && cl /nologo /W4 /WX /std:c++20 /EHsc /DNOMINMAX /D_CRT_SECURE_NO_WARNINGS /Iinclude /Iwindows\include /c windows\src\aven_crypto_windows_hardware.cc /Fo:target\windows-hardware.obj"
           exit $LASTEXITCODE
   portable:
     runs-on: ubuntu-latest

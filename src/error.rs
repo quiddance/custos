@@ -32,6 +32,14 @@ pub enum Error {
     Cancelled,
     #[error("vault is busy")]
     Busy,
+    #[error("unlock is rate limited for {retry_after_seconds} seconds")]
+    RateLimited { retry_after_seconds: u64 },
+    #[error("password fallback is required")]
+    FallbackRequired,
+    #[error("OS authentication is locked out")]
+    HardwareLockout,
+    #[error("retry state is missing; use authenticated recovery")]
+    RetryStateUnavailable,
     #[error("counter exhausted")]
     Exhausted,
 }

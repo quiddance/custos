@@ -49,7 +49,7 @@
     "No implemented or tested OS storage/credential adapters",
     "No sustained coverage-guided fuzzing",
     "No independent security audit",
-    "No Chromium integration",
+    "No host application integration in this verification scope",
     "Windows GNU DLL linking through Zig failed; MSVC static build passed"
   ],
   "remote_ci": {

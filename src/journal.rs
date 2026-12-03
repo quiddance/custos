@@ -113,7 +113,7 @@ pub trait Journal {
 
 #[cfg(feature = "sqlite")]
 pub struct SqliteJournal {
-    connection: rusqlite::Connection,
+    pub(crate) connection: rusqlite::Connection,
 }
 
 #[cfg(feature = "sqlite")]

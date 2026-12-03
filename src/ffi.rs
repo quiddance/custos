@@ -217,6 +217,8 @@ fn callback_result(code: u32) -> Result<()> {
         4 => Err(Error::Cancelled),
         5 => Err(Error::Unavailable),
         6 => Err(Error::Conflict),
+        12 => Err(Error::Authentication),
+        22 => Err(Error::HardwareLockout),
         _ => Err(Error::Adapter("foreign adapter failure".into())),
     }
 }
@@ -238,6 +240,10 @@ fn run(operation: impl FnOnce() -> Result<()>) -> u32 {
             Error::RecoveryConfirmation => 17,
             Error::Identity => 18,
             Error::Exhausted => 19,
+            Error::RateLimited { .. } => 20,
+            Error::FallbackRequired => 21,
+            Error::HardwareLockout => 22,
+            Error::RetryStateUnavailable => 23,
             Error::Adapter(_) => 1,
         },
         Err(_) => 255,
@@ -315,6 +321,57 @@ pub unsafe extern "C" fn aven_crypto_prepare(
         *out = Box::into_raw(Box::new(PreparedHandle(Some(prepared))));
         Ok(())
     })
+}
+/// Explicit host-selected application policy, never an automatic downgrade.
+/// # Safety
+/// Follow all pointer/callback ownership rules in the C header. id is 16 bytes.
+#[no_mangle]
+pub unsafe extern "C" fn aven_crypto_prepare_for_id(
+    id: *const u8,
+    policy: u32,
+    secret: *const u8,
+    len: usize,
+    callbacks: *const Callbacks,
+    out: *mut *mut PreparedHandle,
+) -> u32 {
+    run(|| {
+        // SAFETY: caller supplies readable ID/secret and an exclusive null output slot.
+        let (id, secret, out) = unsafe {
+            (
+                input(id, 16, 16)?,
+                password(secret, len)?,
+                out.as_mut().ok_or(Error::InvalidFormat)?,
+            )
+        };
+        if !out.is_null() {
+            return Err(Error::InvalidFormat);
+        }
+        let id = Id(id.try_into().map_err(|_| Error::InvalidFormat)?);
+        let prepared = match policy {
+            1 => PreparedVault::for_application(id, secret)?,
+            2 => {
+                if !secret.is_empty() {
+                    return Err(Error::InvalidFormat);
+                }
+                // SAFETY: callback/context lifetime is the same as the enclosing API call.
+                let (callbacks, _, _) = unsafe { adapters(callbacks)? };
+                PreparedVault::for_device(id, &mut ForeignKeys(callbacks))?
+            }
+            _ => return Err(Error::InvalidFormat),
+        };
+        *out = Box::into_raw(Box::new(PreparedHandle(Some(prepared))));
+        Ok(())
+    })
+}
+/// # Safety
+/// secret is a readable UTF-8 buffer with len bytes, as in aven_crypto_prepare.
+#[no_mangle]
+pub unsafe extern "C" fn aven_crypto_validate_application_secret(
+    secret: *const u8,
+    len: usize,
+) -> u32 {
+    // SAFETY: validation has the same bounded borrowed-input contract as preparation.
+    run(|| validate_application_secret(unsafe { password(secret, len)? }))
 }
 /// # Safety
 /// Pass a live prepared handle and empty, exclusive output buffers; see the header.
@@ -444,6 +501,39 @@ pub unsafe extern "C" fn aven_crypto_restore(
     })
 }
 /// # Safety
+/// Same contract as aven_crypto_restore, with explicit application password policy.
+#[no_mangle]
+pub unsafe extern "C" fn aven_crypto_restore_application(
+    id: *const u8,
+    kit: *const u8,
+    kit_len: usize,
+    secret: *const u8,
+    secret_len: usize,
+    callbacks: *const Callbacks,
+    out: *mut *mut VaultHandle,
+) -> u32 {
+    run(|| {
+        // SAFETY: inputs are readable and disjoint from the exclusive output slot.
+        let (id, kit, password, out, adapters) = unsafe {
+            (
+                input(id, 16, 16)?,
+                input(kit, kit_len, RecoveryKit::SIZE)?,
+                password(secret, secret_len)?,
+                out.as_mut().ok_or(Error::InvalidFormat)?,
+                adapters(callbacks)?,
+            )
+        };
+        if !out.is_null() {
+            return Err(Error::InvalidFormat);
+        }
+        let kit = RecoveryKit::import(kit, Id(id.try_into().map_err(|_| Error::InvalidFormat)?))?;
+        let (callbacks, journal, backend) = adapters;
+        let vault = Vault::restore_application(&kit, password, journal, backend)?;
+        *out = Box::into_raw(Box::new(VaultHandle { vault, callbacks }));
+        Ok(())
+    })
+}
+/// # Safety
 /// Follow the command input, handle and output buffer contract in the C header.
 #[no_mangle]
 pub unsafe extern "C" fn aven_crypto_command(
@@ -501,6 +591,29 @@ pub unsafe extern "C" fn aven_crypto_command(
                 let kit = RecoveryKit::import(auxiliary, handle.vault.envelope()?.vault_id())?;
                 handle.vault.recover_with_kit(&kit, secret)?;
             }
+            13 => handle.vault.authenticate(secret)?,
+            14 => handle
+                .vault
+                .authenticate_device(&mut ForeignKeys(handle.callbacks))?,
+            15 => handle.vault.change_application_authentication(
+                Some(secret),
+                Some(str::from_utf8(auxiliary).map_err(|_| Error::InvalidFormat)?),
+                &mut ForeignKeys(handle.callbacks),
+            )?,
+            16 | 17 => {
+                if !auxiliary.is_empty() {
+                    return Err(Error::InvalidFormat);
+                }
+                handle.vault.change_application_authentication(
+                    if command == 17 { Some(secret) } else { None },
+                    if command == 16 { Some(secret) } else { None },
+                    &mut ForeignKeys(handle.callbacks),
+                )?;
+            }
+            18 => {
+                let kit = RecoveryKit::import(auxiliary, handle.vault.envelope()?.vault_id())?;
+                handle.vault.recover_application_with_kit(&kit, secret)?;
+            }
             _ => return Err(Error::InvalidFormat),
         }
         Ok(())
@@ -512,6 +625,30 @@ pub unsafe extern "C" fn aven_crypto_command(
 pub unsafe extern "C" fn aven_crypto_status(handle: *const VaultHandle) -> u32 {
     // SAFETY: the caller guarantees pointer validity; null returns an invalid sentinel.
     unsafe { handle.as_ref() }.map_or(u32::MAX, |h| h.vault.status() as u32)
+}
+/// # Safety
+/// Handle is null or a live vault handle owned by this thread. This is only a UI hint.
+#[no_mangle]
+pub unsafe extern "C" fn aven_crypto_authentication_policy(handle: *const VaultHandle) -> u32 {
+    // SAFETY: the caller guarantees pointer validity; null returns an invalid sentinel.
+    unsafe { handle.as_ref() }
+        .and_then(|h| h.vault.envelope().ok())
+        .map_or(u32::MAX, |e| match e.authentication_policy() {
+            crate::AuthenticationPolicy::Password => 1,
+            crate::AuthenticationPolicy::PasswordOrDevice => 2,
+            crate::AuthenticationPolicy::Device => 3,
+        })
+}
+/// # Safety
+/// Handle is null or a live vault handle owned by this thread. Routing hint only.
+#[no_mangle]
+pub unsafe extern "C" fn aven_crypto_uses_hardware_authentication(
+    handle: *const VaultHandle,
+) -> u32 {
+    // SAFETY: the caller guarantees pointer validity; null returns an invalid sentinel.
+    unsafe { handle.as_ref() }
+        .and_then(|h| h.vault.envelope().ok())
+        .map_or(u32::MAX, |e| u32::from(e.hardware_options().is_some()))
 }
 /// # Safety
 /// Pass the original live handle once, or null. Never use it afterward.
@@ -549,8 +686,11 @@ pub unsafe extern "C" fn aven_crypto_buffer_free(buffer: *mut Buffer) {
 }
 
 /// Optional built-in durable journal, usable by C callback implementations.
+trait PersistentJournal: Journal + RetryJournal {}
+impl<T: Journal + RetryJournal> PersistentJournal for T {}
+
 pub struct JournalHandle {
-    journal: Box<dyn Journal>,
+    journal: Box<dyn PersistentJournal>,
 }
 
 #[no_mangle]
@@ -658,3 +798,6 @@ pub unsafe extern "C" fn aven_crypto_journal_free(handle: *mut JournalHandle) {
         drop(unsafe { Box::from_raw(handle) });
     }
 }
+
+#[path = "ffi_hardware.rs"]
+pub mod hardware;

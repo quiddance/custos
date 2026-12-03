@@ -529,3 +529,350 @@ fn invalid_mount_path_never_grants_access() {
         v.unlock(PASSWORD).unwrap();
     }
 }
+
+#[test]
+fn application_passcodes_are_explicit_and_keep_the_strong_default() {
+    for secret in ["123456", "123456789012", "eight 🔐 letters"] {
+        assert!(PreparedVault::new(secret).is_err() || secret.chars().count() >= 12);
+        let mut prepared = PreparedVault::for_application(Id::random().unwrap(), secret).unwrap();
+        let kit = prepared.recovery_kit().unwrap();
+        prepared.confirm_recovery(&kit).unwrap();
+        let storage = Rc::new(RefCell::new(Storage::default()));
+        let mut vault = prepared
+            .create(MemoryJournal::default(), FakeBackend::new(&storage))
+            .unwrap();
+        assert!(vault.unlock("wrong secret").is_err());
+        vault.unlock(secret).unwrap();
+        vault.begin_lock().unwrap();
+        vault.finish_lock().unwrap();
+    }
+    for secret in ["12345", "1234567890123", "short", "        "] {
+        assert!(PreparedVault::for_application(Id::random().unwrap(), secret).is_err());
+    }
+}
+#[test]
+fn device_only_enrollment_recovery_and_cancellation_keep_recovery_independent() {
+    for failure in ["store", "load", "wrong"] {
+        let mut keys = Keys {
+            fail: Some(failure),
+            ..Keys::default()
+        };
+        assert!(PreparedVault::for_device(Id::random().unwrap(), &mut keys).is_err());
+    }
+    let id = Id::random().unwrap();
+    let mut keys = Keys::default();
+    let mut prepared = PreparedVault::for_device(id, &mut keys).unwrap();
+    let kit = prepared.recovery_kit().unwrap();
+    let journal = MemoryJournal::default();
+    let storage = Rc::new(RefCell::new(Storage::default()));
+    prepared.confirm_recovery(&kit).unwrap();
+    let mut vault = prepared
+        .create(journal.clone(), FakeBackend::new(&storage))
+        .unwrap();
+    assert_eq!(
+        vault.envelope().unwrap().authentication_policy(),
+        AuthenticationPolicy::Device
+    );
+    assert!(vault.unlock(PASSWORD).is_err());
+    vault.unlock_device(&mut keys).unwrap();
+    vault.begin_lock().unwrap();
+    vault.finish_lock().unwrap();
+    drop(vault);
+    let mut vault = Vault::load(id, journal.clone(), FakeBackend::new(&storage)).unwrap();
+    keys.fail = Some("load");
+    assert!(vault.recover_device(&mut keys).is_err());
+    assert!(vault.mount_path().is_none());
+    keys.fail = None;
+    vault.recover_device(&mut keys).unwrap();
+    vault.unlock_device(&mut keys).unwrap();
+    vault.begin_lock().unwrap();
+    vault.finish_lock().unwrap();
+    drop(vault);
+    journal.0.borrow_mut().current = None;
+    let recovery = RecoveryKit::import(&kit, id).unwrap();
+    let mut restored =
+        Vault::restore(&recovery, PASSWORD, journal, FakeBackend::new(&storage)).unwrap();
+    restored.unlock(PASSWORD).unwrap();
+}
+
+#[test]
+fn device_only_kit_resumes_interrupted_creation_and_ambiguous_lock_commits() {
+    for fail_after in [false, true] {
+        let mut keys = Keys::default();
+        let id = Id::random().unwrap();
+        let mut prepared = PreparedVault::for_device(id, &mut keys).unwrap();
+        let kit = prepared.recovery_kit().unwrap();
+        prepared.confirm_recovery(&kit).unwrap();
+        let journal = MemoryJournal::default();
+        let storage = Rc::new(RefCell::new(Storage::default()));
+        storage.borrow_mut().fail = Some("create");
+        assert!(prepared
+            .create(journal.clone(), FakeBackend::new(&storage))
+            .is_err());
+        storage.borrow_mut().fail = None;
+        let mut vault = Vault::load(id, journal.clone(), FakeBackend::new(&storage)).unwrap();
+        let kit = RecoveryKit::import(&kit, id).unwrap();
+        vault.recover_with_kit(&kit, PASSWORD).unwrap();
+        vault.unlock(PASSWORD).unwrap();
+        let writes = journal.0.borrow().writes;
+        journal.0.borrow_mut().fail_at = Some(writes + 1);
+        journal.0.borrow_mut().fail_after_commit = fail_after;
+        assert!(vault.begin_lock().is_err());
+        assert!(vault.mount_path().is_none());
+        journal.0.borrow_mut().fail_at = None;
+        vault.recover_with_kit(&kit, NEW_PASSWORD).unwrap();
+        vault.unlock(NEW_PASSWORD).unwrap();
+    }
+}
+
+#[test]
+fn fresh_authentication_of_an_open_vault_never_reuses_its_grant() {
+    let (f, mut vault) = Fixture::new();
+    let mut keys = Keys::default();
+    assert!(matches!(vault.authenticate(PASSWORD), Err(Error::State)));
+    assert!(matches!(
+        vault.authenticate_device(&mut keys),
+        Err(Error::State)
+    ));
+    vault.enroll_device(PASSWORD, &mut keys).unwrap();
+    let mount = vault.unlock(PASSWORD).unwrap().to_owned();
+    let bytes = f.journal.0.borrow().current.clone();
+    let calls = f.storage.borrow().calls.clone();
+    assert!(matches!(
+        vault.authenticate("incorrect password"),
+        Err(Error::Authentication)
+    ));
+    vault.authenticate(PASSWORD).unwrap();
+    keys.fail = Some("load");
+    assert!(matches!(
+        vault.authenticate_device(&mut keys),
+        Err(Error::Cancelled)
+    ));
+    keys.fail = Some("wrong");
+    assert!(matches!(
+        vault.authenticate_device(&mut keys),
+        Err(Error::Authentication)
+    ));
+    keys.fail = None;
+    vault.authenticate_device(&mut keys).unwrap();
+    assert_eq!(vault.status(), Status::Unlocked);
+    assert_eq!(vault.mount_path(), Some(mount.as_str()));
+    assert_eq!(f.journal.0.borrow().current, bytes);
+    assert_eq!(f.storage.borrow().calls, calls);
+    vault.begin_lock().unwrap();
+    assert!(matches!(vault.authenticate(PASSWORD), Err(Error::State)));
+}
+
+#[test]
+fn application_route_changes_preserve_identity_key_and_recovery_through_commit_cuts() {
+    for after in [false, true] {
+        for device in [false, true] {
+            let (f, mut v) = Fixture::new();
+            let key = f.storage.borrow().key;
+            let mut keys = Keys::default();
+            let writes = f.journal.0.borrow().writes;
+            f.journal.0.borrow_mut().fail_at = Some(writes + 1);
+            f.journal.0.borrow_mut().fail_after_commit = after;
+            assert!(v
+                .change_application_authentication(
+                    Some(PASSWORD),
+                    if device { None } else { Some("654321") },
+                    &mut keys
+                )
+                .is_err());
+            f.clear_faults();
+            drop(v);
+            let mut v = f.load();
+            assert_eq!(v.envelope().unwrap().vault_id(), f.id);
+            if after && device {
+                v.recover_device(&mut keys).unwrap();
+            } else {
+                v.recover(if after { "654321" } else { PASSWORD }).unwrap();
+            }
+            assert_eq!(key, f.storage.borrow().key);
+            let kit = RecoveryKit::import(&f.kit, f.id).unwrap();
+            v.recover_application_with_kit(&kit, "987654").unwrap();
+            assert_eq!(
+                v.envelope().unwrap().authentication_policy(),
+                AuthenticationPolicy::Password
+            );
+            assert!(v.unlock_device(&mut keys).is_err());
+            v.unlock("987654").unwrap();
+        }
+    }
+}
+#[test]
+fn application_device_to_password_checks_old_custody_and_new_policy() {
+    let (f, mut v) = Fixture::new();
+    let mut keys = Keys::default();
+    v.change_application_authentication(Some(PASSWORD), None, &mut keys)
+        .unwrap();
+    let before = f.journal.0.borrow().current.clone();
+    keys.fail = Some("load");
+    assert!(v
+        .change_application_authentication(None, Some("123456"), &mut keys)
+        .is_err());
+    assert_eq!(before, f.journal.0.borrow().current);
+    keys.fail = None;
+    assert!(v
+        .change_application_authentication(None, Some("short"), &mut keys)
+        .is_err());
+    assert_eq!(before, f.journal.0.borrow().current);
+    v.change_application_authentication(None, Some("123456"), &mut keys)
+        .unwrap();
+    assert!(v.unlock_device(&mut keys).is_err());
+    v.unlock("123456").unwrap();
+}
+#[test]
+fn application_restore_damaged_metadata_keeps_strong_default_separate() {
+    let (f, v) = Fixture::new();
+    drop(v);
+    let kit = RecoveryKit::import(&f.kit, f.id).unwrap();
+    f.journal.0.borrow_mut().current = Some(b"damaged".to_vec());
+    assert!(Vault::restore(
+        &kit,
+        "123456",
+        f.journal.clone(),
+        FakeBackend::new(&f.storage)
+    )
+    .is_err());
+    let mut v = Vault::restore_application(
+        &kit,
+        "123456",
+        f.journal.clone(),
+        FakeBackend::new(&f.storage),
+    )
+    .unwrap();
+    v.unlock("123456").unwrap();
+}
+
+#[test]
+fn recovery_cannot_overwrite_oversized_future_records_or_envelopes() {
+    for nested in [false, true] {
+        let (f, v) = Fixture::new();
+        drop(v);
+        let kit = RecoveryKit::import(&f.kit, f.id).unwrap();
+        let bytes = if nested {
+            let mut record: serde_json::Value =
+                serde_json::from_slice(f.journal.0.borrow().current.as_ref().unwrap()).unwrap();
+            let envelope = format!("{{\"version\":999,\"padding\":\"{}\"}}", "a".repeat(4100));
+            record["envelope"] = serde_json::to_value(envelope.as_bytes()).unwrap();
+            serde_json::to_vec(&record).unwrap()
+        } else {
+            format!(
+                "{{\"version\":999,\"padding\":\"{}\"}}",
+                "x".repeat(Record::MAX_SIZE)
+            )
+            .into_bytes()
+        };
+        if nested {
+            assert!(bytes.len() <= Record::MAX_SIZE);
+        }
+        f.journal.0.borrow_mut().current = Some(bytes.clone());
+        let writes = f.journal.0.borrow().writes;
+        let calls = f
+            .storage
+            .borrow()
+            .calls
+            .iter()
+            .filter(|s| **s == "recover")
+            .count();
+        assert!(Vault::restore_application(
+            &kit,
+            "123456",
+            f.journal.clone(),
+            FakeBackend::new(&f.storage)
+        )
+        .is_err());
+        assert_eq!(f.journal.0.borrow().current.as_ref(), Some(&bytes));
+        assert_eq!(f.journal.0.borrow().writes, writes);
+        assert_eq!(
+            f.storage
+                .borrow()
+                .calls
+                .iter()
+                .filter(|s| **s == "recover")
+                .count(),
+            calls
+        );
+    }
+}
+
+#[test]
+fn application_device_replacement_failures_preserve_the_old_password_route() {
+    for failure in ["store", "load", "wrong", "old-password"] {
+        let (f, mut v) = Fixture::new();
+        let before = f.journal.0.borrow().current.clone();
+        let mut keys = Keys {
+            fail: if failure == "old-password" {
+                None
+            } else {
+                Some(failure)
+            },
+            ..Keys::default()
+        };
+        assert!(v
+            .change_application_authentication(
+                Some(if failure == "old-password" {
+                    "incorrect"
+                } else {
+                    PASSWORD
+                }),
+                None,
+                &mut keys
+            )
+            .is_err());
+        assert_eq!(before, f.journal.0.borrow().current);
+        v.unlock(PASSWORD).unwrap();
+    }
+}
+#[test]
+fn application_kit_reset_and_restore_failure_boundaries_keep_recovery() {
+    for after in [false, true] {
+        for offset in [1, 2] {
+            let (f, mut v) = Fixture::new();
+            let kit = RecoveryKit::import(&f.kit, f.id).unwrap();
+            let writes = f.journal.0.borrow().writes;
+            f.journal.0.borrow_mut().fail_at = Some(writes + offset);
+            f.journal.0.borrow_mut().fail_after_commit = after;
+            assert!(v.recover_application_with_kit(&kit, "123456").is_err());
+            f.clear_faults();
+            drop(v);
+            let mut v = f.load();
+            v.recover_application_with_kit(&kit, "654321").unwrap();
+            v.unlock("654321").unwrap();
+        }
+        let (f, v) = Fixture::new();
+        drop(v);
+        let kit = RecoveryKit::import(&f.kit, f.id).unwrap();
+        f.journal.0.borrow_mut().current = Some(b"damaged".to_vec());
+        let writes = f.journal.0.borrow().writes;
+        f.journal.0.borrow_mut().fail_at = Some(writes + 1);
+        f.journal.0.borrow_mut().fail_after_commit = after;
+        assert!(Vault::restore_application(
+            &kit,
+            "123456",
+            f.journal.clone(),
+            FakeBackend::new(&f.storage)
+        )
+        .is_err());
+        f.clear_faults();
+        let mut v = Vault::restore_application(
+            &kit,
+            "654321",
+            f.journal.clone(),
+            FakeBackend::new(&f.storage),
+        )
+        .unwrap();
+        v.unlock("654321").unwrap();
+    }
+    let (f, mut v) = Fixture::new();
+    let other = PreparedVault::for_application(f.id, "123456")
+        .unwrap()
+        .recovery_kit()
+        .unwrap();
+    let kit = RecoveryKit::import(&other, f.id).unwrap();
+    let before = f.journal.0.borrow().current.clone();
+    assert!(v.recover_application_with_kit(&kit, "654321").is_err());
+    assert_eq!(before, f.journal.0.borrow().current);
+}

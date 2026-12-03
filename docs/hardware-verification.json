@@ -1,0 +1,78 @@
+{
+  "date": "2026-11-29",
+  "scope": "Device-bound format v3, durable retry policy, additive ABI 1, native credential adapters",
+  "core_source_sha256": {
+    "Cargo.lock": "1ae2fb17650609cd021aead1c5ed942da9ea09b9d67bb383a60b192fe3493340",
+    "Cargo.toml": "0689738047d236ce507d787bc02286719b52a33db9c8c9a229c3a267b9cc7801",
+    "examples/c_smoke.c": "33c2b98346656afee6472d1ae462311bba74bb756f33097282c12ab9b493eb13",
+    "examples/hardware_smoke.c": "645e7e178d831ae1340f70c43df8e5104631551e2ca21870dc45e302767d0941",
+    "include/aven_crypto.h": "3dfb34c3ea1bfe8dd58e20d522f9a864d7ba5e5d5cfd325eeb715c6c7d4de0e6",
+    "include/module.modulemap": "5e915b642d7c036291f5ed35bdc83a97b66fb7318aeb04c0ed4c647e74ffd411",
+    "src/crypto.rs": "b485537e55fd87ccf0ef9564c6659f76498cdbb32e2b67caf6e085233c966fe2",
+    "src/envelope.rs": "5dc15acea16f8dd361b3a32e6c3c4ec0be1def87335bc1f893646e9baf9a1345",
+    "src/error.rs": "3ac08f8a27b4f3cb9b3a161308d7e154bebf750796a27746bb146b288f952093",
+    "src/ffi.rs": "da4f4e2c9b956012fcef152d5984aa01189f9ca4fe0d489950b5e1e34011ead5",
+    "src/ffi_hardware.rs": "cbb0ebea6e24083c685b7e7ecd7c7b0b7542bc696d8878764c6067a775059737",
+    "src/hardware.rs": "cb01c21a575ceca05cbc7b6aa9f76a8ff8abd3d06d82a67c08b294f74e5972f7",
+    "src/journal.rs": "8148fc9fe15569ed64557a3c071fa79e17d271daf63dcc8919a35067260320f7",
+    "src/lib.rs": "ec72e7665141040e1434f23583d87fc4381624bc6ff0a387821e37bf14737958",
+    "src/retry.rs": "e126f7229614d90622f33f0ad0b254f86697428f6500df66a9e4b1406d89a0f2",
+    "src/vault.rs": "0178cc29bf2896ef9384c7834403ac499c35d71121bd40d3e6c20560d300ca6f",
+    "tests/ffi_journal.rs": "ca3e7bfdaf97477166cc93bbc82cf2d8530bf8ce9f0c8e70550cf0fcfcf1f026",
+    "tests/hardware.rs": "3dc8f2898218981b905673d7d5812244f9dc116485c14668337d2219ace4ecde",
+    "tests/journal.rs": "9dddd70453c709832bc9c90246a319f7191d318042bc24f32415e7eb952da8dd",
+    "tests/parser.rs": "f11324ab2a882bbddb54097be0c20e47c379dbc907a075bb59c8579244560890",
+    "tests/recovery.rs": "82e3d84afa7c7ea0dc8eb452c130d0f719d1b85e168ee5ad653d865f79214c04",
+    "tests/support/mod.rs": "310c38b4d452d6d24a6b460e7fc395ca898fe2e32d5c9c1842fdc089ef84e44d"
+  },
+  "macos_bridge_source_sha256": {
+    "Package.swift": "09d0819099a293d766557d9b4d381ee0d13c6a1f283690c40aa88b5d4040577c",
+    "macos/Sources/AvenCryptoMac/VaultHardware.swift": "ed7e7cc3c4fe5f16d82d83a36a451f3ec69e6ac9cb7b1402ff0e3ec40fb937bd",
+    "macos/Tests/AvenCryptoMacTests/HardwareContextTests.swift": "82bf4216779ab3d7ff2ac72242871cf58600dc64b62299866c1fa0f1bc0a1d76"
+  },
+  "native_source_sha256": {
+    "linux/aven_crypto_linux_hardware.c": "624d540ce3ae37dceb52c6e9641a0e14fbdbafcfdd339e12a75488d41bf8d8ff",
+    "linux/aven_crypto_linux_hardware.h": "7a5b0a87c33ac8e6c5a9404ed848d388006d9293d76a70eec290e64d4035aab3",
+    "linux/tests/run.sh": "d2e88dee60c6b199b847d10043b4f8b7ebee50a39f3106b2dec587a74792150d",
+    "linux/tests/tpm_test.c": "2f24c011509eaabc1f6e0e9c8d0057c30e6f646a32d98e79ae36d5e04cb94e68",
+    "windows/include/aven_crypto_windows_hardware.h": "abb64bdd30ca36e9b643f726bd50019960d33824a3aaec443d5df232fc6648b9",
+    "windows/src/aven_crypto_windows_hardware.cc": "123141775fcb9faee81f03e6571991eb6e6de42b2fc61c2a8089a4788d88f848"
+  },
+  "artifact_sha256": {
+    "target/release/libaven_crypto.a": "ef246adba53110e74dbb6e21624222c6bf5e4cc5ce88800613e895ce14bf3daf",
+    "target/release/libaven_crypto.dylib": "9a3abeb0e3d7498c99bd9f1932f5f400925c43e9691d0e96e9082d4ea1671aea"
+  },
+  "checks": {
+    "rust_default_tests": 65,
+    "rust_default_doctests": 1,
+    "rust_no_default_tests": 57,
+    "rust_no_default_doctests": 1,
+    "new_hardware_tests": 14,
+    "swift_adapter_tests": 14,
+    "format": "passed",
+    "clippy_default_and_no_default": "passed",
+    "c_abi_legacy_and_hardware": "passed",
+    "cpp_header": "passed",
+    "portable_source_targets": 6,
+    "minimum_rust": "1.89.0 passed",
+    "windows_native_source": "ARM64/x86-64, exceptions enabled/disabled passed",
+    "linux_tpm_contract": "TPM2-TSS 4.0.1, isolated software TPMs, passed",
+    "swift_hardware_context_tests": 4
+  },
+  "limits": [
+    "No physical Windows TPM or Windows Hello execution",
+    "No signed Secure Enclave authentication/enrollment-loss qualification",
+    "No physical Linux TPM qualification",
+    "No hardware power-loss test for new retry/key storage",
+    "Application retry records are not hardware monotonic counters",
+    "Windows OS-presence is conditional; unsupported policies fail closed",
+    "Linux has no biometric key-release adapter",
+    "New CI workflow has not run remotely"
+  ],
+  "local_logs": [
+    "target/hardware-checks/rust.log",
+    "target/hardware-checks/native.log",
+    "target/hardware-checks/portable.log",
+    "target/hardware-checks/swift-final.log"
+  ]
+}
