@@ -10,4 +10,4 @@ swtpm socket --tpm2 --tpmstate "dir=$work/tpm2" --server "type=unixio,path=$work
 "$work/tpm-test" "$work/keys" "swtpm:path=$work/one.sock" "swtpm:path=$work/two.sock"
 cc -std=c11 -Wall -Wextra -Werror -pedantic -Iinclude \
   $(pkg-config --cflags tss2-esys tss2-mu tss2-tctildr) \
-  -c linux/aven_crypto_linux_hardware.c -o "$work/production.o"
+  -c linux/custos_linux_hardware.c -o "$work/production.o"

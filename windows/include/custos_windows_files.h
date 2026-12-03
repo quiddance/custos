@@ -1,7 +1,7 @@
-#ifndef AVEN_CRYPTO_WINDOWS_FILES_H_
-#define AVEN_CRYPTO_WINDOWS_FILES_H_
+#ifndef CUSTOS_WINDOWS_FILES_H_
+#define CUSTOS_WINDOWS_FILES_H_
 
-#include "aven_crypto_windows_provider.h"
+#include "custos_windows_provider.h"
 
 #include <aclapi.h>
 #include <sddl.h>
@@ -1064,4 +1064,4 @@ inline bool Retire(const std::wstring& root,
 
 }  // namespace aven::windows::vault_files
 
-#endif  // AVEN_CRYPTO_WINDOWS_FILES_H_
+#endif  // CUSTOS_WINDOWS_FILES_H_

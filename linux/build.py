@@ -32,13 +32,13 @@ def build(args):
             "-I" + str(ROOT / "include"),
             *flags,
             "-c",
-            str(ROOT / "linux/aven_crypto_linux_hardware.c"),
+            str(ROOT / "linux/custos_linux_hardware.c"),
             "-o",
             str(work / "linux-hardware.o"),
         ],
         check=True,
     )
-    owner = work / "aven-crypto-owner"
+    owner = work / "custos-owner"
     subprocess.run(
         [
             *shlex.split(args.cxx),
@@ -50,9 +50,9 @@ def build(args):
             "-Werror",
             "-I" + str(ROOT / "include"),
             "-I" + str(ROOT / "linux"),
-            str(ROOT / "linux/aven_crypto_linux_owner.cc"),
+            str(ROOT / "linux/custos_linux_owner.cc"),
             str(work / "linux-hardware.o"),
-            str(work / "libaven_crypto.a"),
+            str(work / "libcustos.a"),
             *flags,
             "-ldl",
             "-lpthread",
@@ -68,17 +68,17 @@ def build(args):
     args.output.mkdir(parents=True, exist_ok=True)
     shutil.copy2(owner, args.output / owner.name)
     notices = "\n\n".join((ROOT / name).read_text() for name in ("LICENSE-MIT", "LICENSE-APACHE", "THIRD_PARTY.md"))
-    (args.output / "AvenCrypto-LICENSE.txt").write_text(notices)
+    (args.output / "Custos-LICENSE.txt").write_text(notices)
     inputs = [
         ROOT / "Cargo.toml",
         ROOT / "Cargo.lock",
-        ROOT / "include/aven_crypto.h",
+        ROOT / "include/custos.h",
         *sorted((ROOT / "src").glob("*.rs")),
         *sorted((ROOT / "linux").glob("*.c")),
         *sorted((ROOT / "linux").glob("*.cc")),
         *sorted((ROOT / "linux").glob("*.h")),
     ]
-    (args.output / "aven-crypto-linux.json").write_text(
+    (args.output / "custos-linux.json").write_text(
         json.dumps(
             {
                 "abi": 1,
@@ -87,7 +87,7 @@ def build(args):
                 "architecture": args.arch,
                 "files": {
                     name: hashlib.sha256((args.output / name).read_bytes()).hexdigest()
-                    for name in (owner.name, "AvenCrypto-LICENSE.txt")
+                    for name in (owner.name, "Custos-LICENSE.txt")
                 },
                 "inputs": {
                     str(path.relative_to(ROOT)): hashlib.sha256(path.read_bytes()).hexdigest() for path in inputs

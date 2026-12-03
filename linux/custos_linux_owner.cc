@@ -11,8 +11,8 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-#include "aven_crypto.h"
-#include "aven_crypto_linux_hardware.h"
+#include "custos.h"
+#include "custos_linux_hardware.h"
 
 #include <array>
 #include <cerrno>
@@ -275,8 +275,8 @@ bool FlushDirectory(const fs::path& path) {
 }
 
 struct Buffer {
-  AvenBuffer value{};
-  ~Buffer() { aven_crypto_buffer_free(&value); }
+  CustosBuffer value{};
+  ~Buffer() { custos_buffer_free(&value); }
 };
 
 class Owner {
@@ -284,11 +284,11 @@ class Owner {
   fs::path control, mount, provider;
   std::string identity;
   std::array<uint8_t, 16> id{};
-  AvenJournal* journal = nullptr;
-  AvenLinuxTPM* tpm = nullptr;
-  AvenVault* vault = nullptr;
-  AvenPrepared* prepared = nullptr;
-  AvenHardwareCallbacks hardware{};
+  CustosJournal* journal = nullptr;
+  CustosLinuxTPM* tpm = nullptr;
+  CustosVault* vault = nullptr;
+  CustosPrepared* prepared = nullptr;
+  CustosHardwareCallbacks hardware{};
   int lease = -1, directory = -1;
   pid_t child = -1;
   Node control_node{}, cipher_node{}, mount_node{};
@@ -297,10 +297,10 @@ class Owner {
   std::string creation, operation;
 
   ~Owner() {
-    aven_crypto_prepared_free(prepared);
-    aven_crypto_vault_free(vault);
-    aven_linux_tpm_close(tpm);
-    aven_crypto_journal_free(journal);
+    custos_prepared_free(prepared);
+    custos_vault_free(vault);
+    custos_linux_tpm_close(tpm);
+    custos_journal_free(journal);
     if (directory >= 0)
       close(directory);
     if (lease >= 0)
@@ -404,11 +404,11 @@ class Owner {
 
   uint32_t Open(const uint8_t* key, bool initialize) {
     if (!Roots() || Attached(mount))
-      return AVEN_BUSY;
+      return CUSTOS_BUSY;
     auto m = NodeAt(mount, true);
     if (!m || *m != mount_node || chmod(mount.c_str(), 0700) ||
         !fs::is_empty(mount))
-      return AVEN_IDENTITY_ERROR;
+      return CUSTOS_IDENTITY_ERROR;
     std::string secret = Hex(key, 32);
     if (initialize && !Wait(Launch(provider,
                                    {"-q", "-init", "-passfile", "/dev/stdin",
@@ -416,7 +416,7 @@ class Owner {
                                    secret),
                             std::chrono::seconds(60))) {
       explicit_bzero(secret.data(), secret.size());
-      return AVEN_ADAPTER_ERROR;
+      return CUSTOS_ADAPTER_ERROR;
     }
     child = Launch(provider,
                    {"-q", "-fg", "-noexec", "-fsname",
@@ -434,16 +434,16 @@ class Owner {
       std::this_thread::sleep_for(std::chrono::milliseconds(20));
     }
     if (child <= 0 || !Mounted(mount))
-      return AVEN_ADAPTER_ERROR;
+      return CUSTOS_ADAPTER_ERROR;
     mount_id = MountedId();
     if (!mount_id || !OwnMount())
-      return AVEN_IDENTITY_ERROR;
+      return CUSTOS_IDENTITY_ERROR;
     phase = 3;
     if (!State(true))
-      return AVEN_ADAPTER_ERROR;
+      return CUSTOS_ADAPTER_ERROR;
     if (!Identity(mount, identity, initialize))
-      return AVEN_IDENTITY_ERROR;
-    return AVEN_OK;
+      return CUSTOS_IDENTITY_ERROR;
+    return CUSTOS_OK;
   }
 
   bool FlushData() const {
@@ -457,36 +457,36 @@ class Owner {
 
   uint32_t Seal() {
     if (!Roots())
-      return AVEN_IDENTITY_ERROR;
+      return CUSTOS_IDENTITY_ERROR;
     if (Attached(mount)) {
       if (!mount_id || !OwnMount())
-        return AVEN_IDENTITY_ERROR;
+        return CUSTOS_IDENTITY_ERROR;
       int fd = open(mount.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
       if (fd >= 0) {
         bool flushed = syncfs(fd) == 0;
         close(fd);
         if (!flushed)
-          return AVEN_ADAPTER_ERROR;
+          return CUSTOS_ADAPTER_ERROR;
       } else if (errno != ENOTCONN)
-        return AVEN_ADAPTER_ERROR;
+        return CUSTOS_ADAPTER_ERROR;
       if (!Wait(Launch("/usr/bin/fusermount3", {"-u", mount.string()}),
                 std::chrono::seconds(5)))
-        return AVEN_BUSY;
+        return CUSTOS_BUSY;
     }
     if (Attached(mount))
-      return AVEN_BUSY;
+      return CUSTOS_BUSY;
     auto m = NodeAt(mount, true);
     if (!m || *m != mount_node || chmod(mount.c_str(), 0700) ||
         !fs::is_empty(mount) || chmod(mount.c_str(), 0000))
-      return AVEN_IDENTITY_ERROR;
+      return CUSTOS_IDENTITY_ERROR;
     if (child > 0) {
       if (!Wait(child, std::chrono::seconds(5)))
-        return AVEN_ADAPTER_ERROR;
+        return CUSTOS_ADAPTER_ERROR;
       child = -1;
     }
     phase = 2;
     mount_id = 0;
-    return FlushData() && State(true) ? AVEN_OK : AVEN_ADAPTER_ERROR;
+    return FlushData() && State(true) ? CUSTOS_OK : CUSTOS_ADAPTER_ERROR;
   }
 
   static uint32_t Backend(void* context,
@@ -503,54 +503,54 @@ class Owner {
       auto& self = *static_cast<Owner*>(context);
       *written = 0;
       if (memcmp(self.id.data(), vault_id, 16))
-        return AVEN_IDENTITY_ERROR;
-      if (command == AVEN_BACKEND_ACQUIRE)
-        return self.lease >= 0 ? AVEN_OK : AVEN_BUSY;
-      if (command == AVEN_BACKEND_RELEASE)
-        return AVEN_OK;  // Process owns the lease through cleanup.
-      if (command >= AVEN_BACKEND_PREPARE_MIGRATION)
-        return AVEN_UNAVAILABLE;
+        return CUSTOS_IDENTITY_ERROR;
+      if (command == CUSTOS_BACKEND_ACQUIRE)
+        return self.lease >= 0 ? CUSTOS_OK : CUSTOS_BUSY;
+      if (command == CUSTOS_BACKEND_RELEASE)
+        return CUSTOS_OK;  // Process owns the lease through cleanup.
+      if (command >= CUSTOS_BACKEND_PREPARE_MIGRATION)
+        return CUSTOS_UNAVAILABLE;
       auto op = Operation(record, record_size);
       if (!op)
-        return AVEN_INVALID;
+        return CUSTOS_INVALID;
       self.operation = Hex(op->data(), op->size());
-      if (command == AVEN_BACKEND_SEAL)
+      if (command == CUSTOS_BACKEND_SEAL)
         return self.Seal();
       if (!key || key_size != 32)
-        return AVEN_INVALID;
-      if (command == AVEN_BACKEND_CREATE) {
+        return CUSTOS_INVALID;
+      if (command == CUSTOS_BACKEND_CREATE) {
         if (self.phase)
-          return AVEN_CONFLICT;
+          return CUSTOS_CONFLICT;
         self.creation = self.operation;
         self.phase = 1;
         if (!self.State(true))
-          return AVEN_ADAPTER_ERROR;
+          return CUSTOS_ADAPTER_ERROR;
         return self.Open(key, true);
       }
-      if (command == AVEN_BACKEND_RECOVER) {
+      if (command == CUSTOS_BACKEND_RECOVER) {
         if (!self.State(false))
-          return AVEN_IDENTITY_ERROR;
+          return CUSTOS_IDENTITY_ERROR;
         self.operation = Hex(op->data(), op->size());
         // Unknown/partial creations remain intact for explicit recovery.
         auto sealed = self.Seal();
-        if (sealed != AVEN_OK)
+        if (sealed != CUSTOS_OK)
           return sealed;
         auto opened = self.Open(key, false);
-        return opened == AVEN_OK ? self.Seal() : opened;
+        return opened == CUSTOS_OK ? self.Seal() : opened;
       }
-      if (command != AVEN_BACKEND_OPEN)
-        return AVEN_INVALID;
+      if (command != CUSTOS_BACKEND_OPEN)
+        return CUSTOS_INVALID;
       auto opened = self.Open(key, false);
-      if (opened != AVEN_OK)
+      if (opened != CUSTOS_OK)
         return opened;
       const auto path = self.mount.string();
       if (path.size() > capacity)
-        return AVEN_INVALID;
+        return CUSTOS_INVALID;
       memcpy(out, path.data(), path.size());
       *written = path.size();
-      return AVEN_OK;
+      return CUSTOS_OK;
     } catch (...) {
-      return AVEN_ADAPTER_ERROR;
+      return CUSTOS_ADAPTER_ERROR;
     }
   }
   static uint32_t JournalRead(void* context,
@@ -559,30 +559,30 @@ class Owner {
                               size_t capacity,
                               size_t* written) {
     Buffer buffer;
-    auto result = aven_crypto_journal_read(
+    auto result = custos_journal_read(
         static_cast<Owner*>(context)->journal, previous, &buffer.value);
     *written = 0;
-    if (result != AVEN_OK)
+    if (result != CUSTOS_OK)
       return result;
     if (buffer.value.len > capacity)
-      return AVEN_INVALID;
+      return CUSTOS_INVALID;
     memcpy(out, buffer.value.data, buffer.value.len);
     *written = buffer.value.len;
-    return AVEN_OK;
+    return CUSTOS_OK;
   }
   static uint32_t JournalCAS(void* context,
                              const uint8_t* expected,
                              size_t size,
                              const uint8_t* next,
                              size_t length) {
-    return aven_crypto_journal_cas(static_cast<Owner*>(context)->journal,
+    return custos_journal_cas(static_cast<Owner*>(context)->journal,
                                    expected, size, next, length);
   }
 
   uint32_t Initialize(bool create) {
     if (!Directory(control, false) || !mount.is_absolute() ||
         fs::canonical(mount.parent_path()) != mount.parent_path())
-      return AVEN_INVALID;
+      return CUSTOS_INVALID;
     directory =
         open(control.c_str(), O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC | O_RDONLY);
     lease =
@@ -592,32 +592,32 @@ class Owner {
     if (lease < 0 || fstat(lease, &st) || !S_ISREG(st.st_mode) ||
         st.st_uid != getuid() || st.st_nlink != 1 ||
         (st.st_mode & 0777) != 0600 || flock(lease, LOCK_EX | LOCK_NB))
-      return AVEN_BUSY;
+      return CUSTOS_BUSY;
     if (create) {
       if (mkdir((control / "data").c_str(), 0700) || mkdir(mount.c_str(), 0700))
-        return AVEN_CONFLICT;
+        return CUSTOS_CONFLICT;
       auto c = NodeAt(control, true), d = NodeAt(control / "data", true),
            m = NodeAt(mount, true);
       if (!c || !d || !m || !FlushDirectory(control) ||
           !FlushDirectory(mount.parent_path()))
-        return AVEN_IDENTITY_ERROR;
+        return CUSTOS_IDENTITY_ERROR;
       control_node = *c;
       cipher_node = *d;
       mount_node = *m;
     } else if (!State(false))
-      return AVEN_IDENTITY_ERROR;
+      return CUSTOS_IDENTITY_ERROR;
     const auto path = (control / "journal.sqlite").string();
-    auto result = aven_crypto_journal_open(
+    auto result = custos_journal_open(
         reinterpret_cast<const uint8_t*>(path.data()), path.size(), &journal);
-    if (result != AVEN_OK)
+    if (result != CUSTOS_OK)
       return result;
-    result = aven_linux_tpm_open(directory, journal, &tpm);
-    if (result != AVEN_OK)
+    result = custos_linux_tpm_open(directory, journal, &tpm);
+    if (result != CUSTOS_OK)
       return result;
-    hardware = aven_linux_tpm_callbacks(tpm);
-    return AVEN_OK;
+    hardware = custos_linux_tpm_callbacks(tpm);
+    return CUSTOS_OK;
   }
-  AvenHardwareRequest Request(uint32_t op) {
+  CustosHardwareRequest Request(uint32_t op) {
     return {op, 1, 3, 3, 3, 1, 300, static_cast<uint64_t>(time(nullptr))};
   }
   uint32_t Authenticate(uint32_t op,
@@ -625,7 +625,7 @@ class Owner {
                         std::string_view auxiliary = {}) {
     auto request = Request(op);
     Buffer out;
-    return aven_crypto_hardware_command(
+    return custos_hardware_command(
         vault, &hardware, &request,
         reinterpret_cast<const uint8_t*>(password.data()), password.size(),
         reinterpret_cast<const uint8_t*>(auxiliary.data()), auxiliary.size(),
@@ -633,7 +633,7 @@ class Owner {
   }
   uint32_t Command(uint32_t op) {
     Buffer out;
-    return aven_crypto_command(vault, op, nullptr, 0, nullptr, 0, &out.value);
+    return custos_command(vault, op, nullptr, 0, nullptr, 0, &out.value);
   }
 };
 
@@ -643,7 +643,7 @@ bool Outside(const fs::path& path, const fs::path& forbidden) {
 }
 std::optional<std::string> RecoveryFile(const fs::path& path,
                                         const fs::path& forbidden,
-                                        AvenBuffer* kit) {
+                                        CustosBuffer* kit) {
   if (!path.is_absolute() ||
       fs::canonical(path.parent_path()) != path.parent_path() ||
       !Outside(path, forbidden))
@@ -712,48 +712,48 @@ int Run(int argc, char** argv) {
   valid = valid && length > 0 && length <= secret.size() &&
           Read(STDIN_FILENO, secret.data(), length);
   if (!valid)
-    result = AVEN_INVALID;
+    result = CUSTOS_INVALID;
   std::string_view password(secret.data(), valid ? length : 0);
-  AvenCallbacks callbacks{
+  CustosCallbacks callbacks{
       1, &self, Owner::JournalRead, Owner::JournalCAS, Owner::Backend, nullptr};
-  if (result == AVEN_OK && create) {
+  if (result == CUSTOS_OK && create) {
     auto request = self.Request(0);
-    result = aven_crypto_prepare_hardware(
+    result = custos_prepare_hardware(
         self.id.data(), &request,
         reinterpret_cast<const uint8_t*>(password.data()), password.size(),
         &self.hardware, &self.prepared);
     Buffer kit, id;
-    if (result == AVEN_OK)
+    if (result == CUSTOS_OK)
       result =
-          aven_crypto_prepared_export(self.prepared, &kit.value, &id.value);
-    if (result == AVEN_OK) {
+          custos_prepared_export(self.prepared, &kit.value, &id.value);
+    if (result == CUSTOS_OK) {
       auto saved = RecoveryFile(argv[6], argv[7], &kit.value);
       if (!saved)
-        result = AVEN_CONFIRM_RECOVERY;
+        result = CUSTOS_CONFIRM_RECOVERY;
       else {
-        result = aven_crypto_create(
+        result = custos_create(
             self.prepared, reinterpret_cast<const uint8_t*>(saved->data()),
             saved->size(), &callbacks, &self.vault);
         explicit_bzero(saved->data(), saved->size());
       }
     }
-  } else if (result == AVEN_OK) {
-    result = aven_crypto_load(self.id.data(), &callbacks, &self.vault);
-    if (result == AVEN_OK && std::string_view(argv[1]) == "recover") {
+  } else if (result == CUSTOS_OK) {
+    result = custos_load(self.id.data(), &callbacks, &self.vault);
+    if (result == CUSTOS_OK && std::string_view(argv[1]) == "recover") {
       auto saved = RecoveryFile(argv[6], argv[7], nullptr);
       if (!saved)
-        result = AVEN_INVALID;
+        result = CUSTOS_INVALID;
       else {
         result = self.Authenticate(6, password, *saved);
         explicit_bzero(saved->data(), saved->size());
       }
     }
   }
-  if (result == AVEN_OK)
+  if (result == CUSTOS_OK)
     result = self.Authenticate(9, password);
   explicit_bzero(secret.data(), secret.size());
   munlock(secret.data(), secret.size());
-  if (result != AVEN_OK) {
+  if (result != CUSTOS_OK) {
     Write(STDOUT_FILENO, "ERROR " + std::to_string(result) + "\n");
     // A failed admission never grants access; retain custody until consumers
     // leave.
@@ -766,26 +766,26 @@ int Run(int argc, char** argv) {
       char request = 0;
       if (!Read(STDIN_FILENO, &request, 1) || request == 'S')
         break;
-      if (request != 'B' || self.Command(AVEN_BEGIN_LOCK) != AVEN_OK) {
-        result = AVEN_INVALID;
+      if (request != 'B' || self.Command(CUSTOS_BEGIN_LOCK) != CUSTOS_OK) {
+        result = CUSTOS_INVALID;
         break;
       }
     }
   }
-  if (self.vault && aven_crypto_status(self.vault) == AVEN_UNLOCKED)
-    self.Command(AVEN_BEGIN_LOCK);
+  if (self.vault && custos_status(self.vault) == CUSTOS_UNLOCKED)
+    self.Command(CUSTOS_BEGIN_LOCK);
   while (self.child > 0 && self.mount_id && Attached(self.mount)) {
-    auto sealed = self.vault && aven_crypto_status(self.vault) == AVEN_SEALING
-                      ? self.Command(AVEN_FINISH_LOCK)
+    auto sealed = self.vault && custos_status(self.vault) == CUSTOS_SEALING
+                      ? self.Command(CUSTOS_FINISH_LOCK)
                       : self.Seal();
-    if (sealed == AVEN_OK)
+    if (sealed == CUSTOS_OK)
       break;
     Write(STDOUT_FILENO, "BUSY\n");
     std::this_thread::sleep_for(std::chrono::seconds(1));
   }
-  if (result == AVEN_OK && !Attached(self.mount))
+  if (result == CUSTOS_OK && !Attached(self.mount))
     Write(STDOUT_FILENO, "SEALED\n");
-  return result == AVEN_OK ? 0 : 5;
+  return result == CUSTOS_OK ? 0 : 5;
 }
 }  // namespace
 int main(int argc, char** argv) {

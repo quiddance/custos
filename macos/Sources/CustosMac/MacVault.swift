@@ -1,8 +1,8 @@
-import CAvenCrypto
+import CCustos
 import Foundation
 import LocalAuthentication
 
-public struct VaultCoreError: LocalizedError {
+public struct CustosError: LocalizedError {
   public let code: UInt32
   public var errorDescription: String? {
     switch code {
@@ -11,7 +11,7 @@ public struct VaultCoreError: LocalizedError {
     case 5: return "Hardware-backed key access is unavailable on this Mac."
     case 12: return "Authentication failed. Try your password or Mac authentication again."
     case 20: return "Wait before trying to unlock again."
-    case 21: return "Use your Aven password or passcode to unlock."
+    case 21: return "Use your vault password or passcode to unlock."
     case 22: return "Mac authentication is locked. Use your password fallback or recovery key."
     case 23: return "Unlock history is unavailable. Use your saved recovery key."
     case 13: return "Use at least 8 characters, or 6 to 12 digits."
@@ -46,7 +46,7 @@ private final class VaultCallbacks {
     let path = Data(storage.appendingPathComponent("metadata.sqlite").path.utf8)
     try path.withUnsafeBytes { bytes in
       try check(
-        aven_crypto_journal_open(
+        custos_journal_open(
           bytes.bindMemory(to: UInt8.self).baseAddress, bytes.count, &journal))
     }
     guard let journal else { throw VaultError.unavailable }
@@ -75,16 +75,16 @@ private final class VaultCallbacks {
     guard let result = reply.result else { throw VaultError.unavailable }
     return try result.get()
   }
-  var callbacks: AvenCallbacks {
-    AvenCallbacks(
+  var callbacks: CustosCallbacks {
+    CustosCallbacks(
       abi_version: 1, context: Unmanaged.passUnretained(self).toOpaque(),
       journal_read: { raw, previous, out, capacity, written in
         guard let raw, let written else { return 10 }
         written.pointee = 0
         let owner = Unmanaged<VaultCallbacks>.fromOpaque(raw).takeUnretainedValue()
-        var buffer = AvenBuffer(data: nil, len: 0)
-        let code = aven_crypto_journal_read(owner.journal, previous, &buffer)
-        defer { aven_crypto_buffer_free(&buffer) }
+        var buffer = CustosBuffer(data: nil, len: 0)
+        let code = custos_journal_read(owner.journal, previous, &buffer)
+        defer { custos_buffer_free(&buffer) }
         guard code == 0 else { return code }
         guard buffer.len <= capacity, buffer.len == 0 || (out != nil && buffer.data != nil) else {
           return 10
@@ -96,7 +96,7 @@ private final class VaultCallbacks {
       journal_cas: { raw, expected, length, replacement, count in
         guard let raw else { return 10 }
         let owner = Unmanaged<VaultCallbacks>.fromOpaque(raw).takeUnretainedValue()
-        return aven_crypto_journal_cas(owner.journal, expected, length, replacement, count)
+        return custos_journal_cas(owner.journal, expected, length, replacement, count)
       },
       backend: { raw, operation, id, record, length, key, keyLength, out, capacity, written in
         guard let raw, let id, let written, length <= 16384, keyLength == 0 || keyLength == 32,
@@ -126,7 +126,7 @@ private final class VaultCallbacks {
 
 /// All SDK handles, callbacks, keychain context and destruction are queue-confined.
 public final class MacVault: @unchecked Sendable {
-  private let queue = DispatchQueue(label: "app.aven.crypto.vault", qos: .userInitiated)
+  private let queue = DispatchQueue(label: "app.quiddance.custos.vault", qos: .userInitiated)
   private let queueKey = DispatchSpecificKey<Bool>()
   private let owner: VaultCallbacks
   private var handle: OpaquePointer?
@@ -138,9 +138,9 @@ public final class MacVault: @unchecked Sendable {
   }
   deinit {
     let cleanup = { [owner, handle, prepared] in
-      aven_crypto_prepared_free(prepared)
-      aven_crypto_vault_free(handle)
-      aven_crypto_journal_free(owner.journal)
+      custos_prepared_free(prepared)
+      custos_vault_free(handle)
+      custos_journal_free(owner.journal)
     }
     if DispatchQueue.getSpecific(key: queueKey) == true {
       cleanup()
@@ -154,7 +154,7 @@ public final class MacVault: @unchecked Sendable {
     }
     let data = Data(secret.utf8)
     return data.withUnsafeBytes { bytes in
-      aven_crypto_validate_application_secret(
+      custos_validate_application_secret(
         bytes.bindMemory(to: UInt8.self).baseAddress, bytes.count) == 0
     }
   }
@@ -168,10 +168,10 @@ public final class MacVault: @unchecked Sendable {
     try await perform {
       guard self.handle == nil, self.prepared == nil else { throw VaultError.busy }
       try self.owner.initialise()
-      var current = AvenBuffer(data: nil, len: 0)
-      let existing = aven_crypto_journal_read(self.owner.journal, 0, &current)
-      defer { aven_crypto_buffer_free(&current) }
-      guard existing == 2 else { throw VaultCoreError(code: existing == 0 ? 6 : existing) }
+      var current = CustosBuffer(data: nil, len: 0)
+      let existing = custos_journal_read(self.owner.journal, 0, &current)
+      defer { custos_buffer_free(&current) }
+      guard existing == 2 else { throw CustosError(code: existing == 0 ? 6 : existing) }
       var request = Self.request(
         operation: 0, secret: secret,
         mode: Self.mode(secret: secret, fallback: passwordFallback))
@@ -182,20 +182,20 @@ public final class MacVault: @unchecked Sendable {
         try password.withUnsafeBytes { bytes in
           try self.withHardware(authentication) { hardware in
             try check(
-              aven_crypto_prepare_hardware(
+              custos_prepare_hardware(
                 id.bindMemory(to: UInt8.self).baseAddress,
                 &request, bytes.bindMemory(to: UInt8.self).baseAddress, bytes.count, &hardware,
                 &self.prepared))
           }
         }
       }
-      var kit = AvenBuffer(data: nil, len: 0)
-      var returnedID = AvenBuffer(data: nil, len: 0)
+      var kit = CustosBuffer(data: nil, len: 0)
+      var returnedID = CustosBuffer(data: nil, len: 0)
       defer {
-        aven_crypto_buffer_free(&kit)
-        aven_crypto_buffer_free(&returnedID)
+        custos_buffer_free(&kit)
+        custos_buffer_free(&returnedID)
       }
-      try check(aven_crypto_prepared_export(self.prepared, &kit, &returnedID))
+      try check(custos_prepared_export(self.prepared, &kit, &returnedID))
       return try copyBuffer(kit)
     }
   }
@@ -205,11 +205,11 @@ public final class MacVault: @unchecked Sendable {
       var callbacks = self.owner.callbacks
       try savedRecovery.withUnsafeBytes { bytes in
         try check(
-          aven_crypto_create(
+          custos_create(
             self.prepared, bytes.bindMemory(to: UInt8.self).baseAddress, bytes.count, &callbacks,
             &self.handle))
       }
-      aven_crypto_prepared_free(self.prepared)
+      custos_prepared_free(self.prepared)
       self.prepared = nil
     }
   }
@@ -219,7 +219,7 @@ public final class MacVault: @unchecked Sendable {
     try await perform {
       try self.load()
       // A single reserved authentication covers restart reconciliation and opening.
-      let operation: UInt32 = aven_crypto_status(self.handle) == 0 ? 9 : 2
+      let operation: UInt32 = custos_status(self.handle) == 0 ? 9 : 2
       let path = try self.hardwareCommand(operation, secret: secret, authentication: authentication)
       let backend = self.owner.backend
       let mount = try waitForNative { try await backend.mounted() }
@@ -238,8 +238,8 @@ public final class MacVault: @unchecked Sendable {
   }
   public func sealIfOpen() async throws {
     try await perform {
-      if aven_crypto_status(self.handle) == 2 { _ = try self.command(3) }
-      if aven_crypto_status(self.handle) == 3 { _ = try self.command(4) }
+      if custos_status(self.handle) == 2 { _ = try self.command(3) }
+      if custos_status(self.handle) == 3 { _ = try self.command(4) }
     }
   }
   public func beginLock() async throws { try await perform { _ = try self.command(3) } }
@@ -253,20 +253,20 @@ public final class MacVault: @unchecked Sendable {
   /// Release the coordinator and closed journal only after a fresh normal seal.
   public func closeSealed() async throws {
     try await perform {
-      guard self.prepared == nil, aven_crypto_status(self.handle) == 1 else {
+      guard self.prepared == nil, custos_status(self.handle) == 1 else {
         throw VaultError.busy
       }
       let backend = self.owner.backend
       guard try waitForNative({ await backend.isSealed() }) else { throw VaultError.busy }
-      aven_crypto_vault_free(self.handle)
+      custos_vault_free(self.handle)
       self.handle = nil
-      aven_crypto_journal_free(self.owner.journal)
+      custos_journal_free(self.owner.journal)
       self.owner.journal = nil
     }
   }
   public func copyContents(to destination: URL) async throws {
     try await perform {
-      guard aven_crypto_status(self.handle) == 2 else { throw VaultCoreError(code: 16) }
+      guard custos_status(self.handle) == 2 else { throw CustosError(code: 16) }
       let backend = self.owner.backend
       _ = try waitForNative {
         try await backend.copyContents(to: destination)
@@ -276,7 +276,7 @@ public final class MacVault: @unchecked Sendable {
   }
   public func prepareRetirement() async throws -> VaultRetirement {
     try await perform {
-      guard aven_crypto_status(self.handle) == 1 else { throw VaultCoreError(code: 16) }
+      guard custos_status(self.handle) == 1 else { throw CustosError(code: 16) }
       let backend = self.owner.backend
       return try waitForNative { try await backend.prepareRetirement() }
     }
@@ -301,7 +301,7 @@ public final class MacVault: @unchecked Sendable {
       try self.load()
       defer {
         if temporary {
-          aven_crypto_vault_free(self.handle)
+          custos_vault_free(self.handle)
           self.handle = nil
         }
       }
@@ -315,10 +315,10 @@ public final class MacVault: @unchecked Sendable {
     try await perform {
       try self.load()
       defer {
-        aven_crypto_vault_free(self.handle)
+        custos_vault_free(self.handle)
         self.handle = nil
       }
-      if aven_crypto_status(self.handle) == 0 {
+      if custos_status(self.handle) == 0 {
         _ = try self.hardwareCommand(1, secret: current, authentication: authentication)
       }
       _ = try self.hardwareCommand(
@@ -332,12 +332,12 @@ public final class MacVault: @unchecked Sendable {
   public func recover(kit: Data, replacement: String) async throws {
     try await perform {
       guard self.prepared == nil,
-        self.handle == nil || aven_crypto_status(self.handle) == 0
-          || aven_crypto_status(self.handle) == 1
+        self.handle == nil || custos_status(self.handle) == 0
+          || custos_status(self.handle) == 1
       else { throw VaultError.busy }
       let existing = self.handle != nil
       defer {
-        aven_crypto_vault_free(self.handle)
+        custos_vault_free(self.handle)
         self.handle = nil
       }
       try self.owner.initialise()
@@ -357,9 +357,9 @@ public final class MacVault: @unchecked Sendable {
       do {
         try self.load()
         _ = try self.hardwareCommand(6, secret: replacement, auxiliary: kit, mode: .passwordOnly)
-      } catch let error as VaultCoreError where error.code == 10 || error.code == 12 {
+      } catch let error as CustosError where error.code == 10 || error.code == 12 {
         // Repair bounded missing/MAC-damaged records only. Future metadata and unknown SQLite files stay intact.
-        aven_crypto_vault_free(self.handle)
+        custos_vault_free(self.handle)
         self.handle = nil
         var callbacks = self.owner.callbacks
         var request = Self.request(operation: 0, secret: replacement, mode: .passwordOnly)
@@ -370,7 +370,7 @@ public final class MacVault: @unchecked Sendable {
             try kit.withUnsafeBytes { kit in
               try password.withUnsafeBytes { password in
                 try check(
-                  aven_crypto_restore_hardware(
+                  custos_restore_hardware(
                     id.bindMemory(to: UInt8.self).baseAddress,
                     kit.bindMemory(to: UInt8.self).baseAddress, kit.count, &request,
                     password.bindMemory(to: UInt8.self).baseAddress, password.count,
@@ -388,9 +388,9 @@ public final class MacVault: @unchecked Sendable {
   private static func request(
     operation: UInt32, secret: String?, mode: VaultAuthenticationMode = .passwordOnly
   )
-    -> AvenHardwareRequest
+    -> CustosHardwareRequest
   {
-    AvenHardwareRequest(
+    CustosHardwareRequest(
       operation: operation, credential: secret == nil ? 2 : 1,
       mode: mode.rawValue, presence: MacHardwareKeyStore.capabilities & 4 != 0 ? 3 : 2,
       failures_before_fallback: 3, initial_delay_seconds: 1, maximum_delay_seconds: 300,
@@ -398,7 +398,7 @@ public final class MacVault: @unchecked Sendable {
   }
   private func withHardware<T>(
     _ authentication: (() -> LAContext?)?,
-    _ action: (inout AvenHardwareCallbacks) throws -> T
+    _ action: (inout CustosHardwareCallbacks) throws -> T
   ) throws -> T {
     guard let keys = owner.hardware else { throw VaultError.unavailable }
     keys.makeAuthenticationContext = authentication
@@ -408,9 +408,9 @@ public final class MacVault: @unchecked Sendable {
   }
   private func readAvailability() throws -> VaultAvailability {
     try withHardware(nil) { callbacks in
-      var result = AvenHardwareAvailability()
+      var result = CustosHardwareAvailability()
       try check(
-        aven_crypto_hardware_availability(
+        custos_hardware_availability(
           handle, &callbacks,
           Self.request(operation: 0, secret: nil).now_seconds, &result))
       guard let mode = VaultAuthenticationMode(rawValue: result.mode) else {
@@ -436,12 +436,12 @@ public final class MacVault: @unchecked Sendable {
       password.resetBytes(in: 0..<password.count)
       extra.resetBytes(in: 0..<extra.count)
     }
-    var result = AvenBuffer(data: nil, len: 0)
-    defer { aven_crypto_buffer_free(&result) }
+    var result = CustosBuffer(data: nil, len: 0)
+    defer { custos_buffer_free(&result) }
     let code = try withHardware(authentication) { callbacks in
       password.withUnsafeBytes { password in
         extra.withUnsafeBytes { extra in
-          aven_crypto_hardware_command(
+          custos_hardware_command(
             handle, &callbacks, &request,
             password.bindMemory(to: UInt8.self).baseAddress, password.count,
             extra.bindMemory(to: UInt8.self).baseAddress, extra.count, &result)
@@ -460,7 +460,7 @@ public final class MacVault: @unchecked Sendable {
     try owner.initialise()
     var callbacks = owner.callbacks
     try owner.id.rawVaultBytes.withUnsafeBytes { id in
-      try check(aven_crypto_load(id.bindMemory(to: UInt8.self).baseAddress, &callbacks, &handle))
+      try check(custos_load(id.bindMemory(to: UInt8.self).baseAddress, &callbacks, &handle))
     }
   }
   private func command(_ operation: UInt32, secret: String? = nil, auxiliary: Data = Data()) throws
@@ -470,12 +470,12 @@ public final class MacVault: @unchecked Sendable {
     defer { password.resetBytes(in: 0..<password.count) }
     var extra = auxiliary
     defer { extra.resetBytes(in: 0..<extra.count) }
-    var result = AvenBuffer(data: nil, len: 0)
-    defer { aven_crypto_buffer_free(&result) }
+    var result = CustosBuffer(data: nil, len: 0)
+    defer { custos_buffer_free(&result) }
     try password.withUnsafeBytes { bytes in
       try extra.withUnsafeBytes { extra in
         try check(
-          aven_crypto_command(
+          custos_command(
             handle, operation, bytes.bindMemory(to: UInt8.self).baseAddress,
             bytes.count, extra.bindMemory(to: UInt8.self).baseAddress, extra.count, &result))
       }
@@ -488,14 +488,14 @@ public final class MacVault: @unchecked Sendable {
     }
   }
 }
-private func check(_ code: UInt32) throws { if code != 0 { throw VaultCoreError(code: code) } }
+private func check(_ code: UInt32) throws { if code != 0 { throw CustosError(code: code) } }
 private func callbackCode(_ error: Error) -> UInt32 {
   if error is CancellationError { return 4 }
-  if let core = error as? VaultCoreError { return core.code }
+  if let custos = error as? CustosError { return custos.code }
   if let error = error as? VaultError { if case .busy = error { return 3 } }
   return 1
 }
-private func copyBuffer(_ buffer: AvenBuffer) throws -> Data {
+private func copyBuffer(_ buffer: CustosBuffer) throws -> Data {
   guard buffer.len <= 32768, buffer.len == 0 || buffer.data != nil else {
     throw VaultError.invalidData
   }

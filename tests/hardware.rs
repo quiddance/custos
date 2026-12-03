@@ -1,5 +1,5 @@
 mod support;
-use aven_crypto::*;
+use custos::*;
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 use support::{FakeBackend, MemoryJournal, Storage};
 

@@ -1,10 +1,10 @@
-#include "aven_crypto_windows_hardware.h"
+#include "custos_windows_hardware.h"
 
 #include <array>
 #include <cstdio>
 
 int main() {
-  using namespace aven::crypto::windows;
+  using namespace custos::windows;
   // Read only the already-created synthetic slot; never store or delete a key.
   const std::array<uint8_t, 16> vault{0x4e, 0x77, 0x92, 0x51, 0xb1, 0xe6,
                                       0x44, 0x2e, 0x91, 0xd2, 0x3c, 0xa4,
@@ -19,7 +19,7 @@ int main() {
   const auto callbacks = hardware.callbacks();
   const auto loaded =
       callbacks.key(callbacks.context, 1, 1, slot.data(), restored.data());
-  const bool match = loaded == AVEN_OK && source == restored;
+  const bool match = loaded == CUSTOS_OK && source == restored;
   SecureZeroMemory(source.data(), source.size());
   SecureZeroMemory(restored.data(), restored.size());
   std::printf("device_readback=%u match=%u\n", static_cast<unsigned>(loaded),

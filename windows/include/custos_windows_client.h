@@ -1,7 +1,7 @@
-#ifndef AVEN_CRYPTO_WINDOWS_CLIENT_H_
-#define AVEN_CRYPTO_WINDOWS_CLIENT_H_
+#ifndef CUSTOS_WINDOWS_CLIENT_H_
+#define CUSTOS_WINDOWS_CLIENT_H_
 
-#include "aven_crypto.h"
+#include "custos.h"
 
 #include <array>
 #include <cstdint>
@@ -13,12 +13,12 @@
 // and explicit lifetime contract. Keep this header independent of host pointer
 // wrappers; Clang hosts may enforce raw-pointer fields using this annotation.
 #if defined(__clang__)
-#define AVEN_CRYPTO_ABI_POINTER __attribute__((annotate("raw_ptr_exclusion")))
+#define CUSTOS_ABI_POINTER __attribute__((annotate("raw_ptr_exclusion")))
 #else
-#define AVEN_CRYPTO_ABI_POINTER
+#define CUSTOS_ABI_POINTER
 #endif
 
-namespace aven::crypto::windows {
+namespace custos::windows {
 
 // Owns only an SDK allocation. Access remains borrowed until Reset/destruction.
 class Buffer {
@@ -32,22 +32,22 @@ class Buffer {
 
  private:
   friend class Client;
-  AvenBuffer value_{};
+  CustosBuffer value_{};
 };
 
 struct BackendCallbacks {
   // Borrowed; must outlive Client, including its synchronous release callback.
-  AVEN_CRYPTO_ABI_POINTER void* context = nullptr;
-  AvenBackendCall backend = nullptr;
-  AvenKeyCall key_store = nullptr;
+  CUSTOS_ABI_POINTER void* context = nullptr;
+  CustosBackendCall backend = nullptr;
+  CustosKeyCall key_store = nullptr;
   // SDK-only preparation custody; Client supplies its own identity token.
   uint32_t (*admit)(void*, const uint8_t*, const void*, bool adopt) = nullptr;
 };
 
 struct HardwareCallbacks {
   // Borrowed; key custody must outlive Client and all synchronous callbacks.
-  AVEN_CRYPTO_ABI_POINTER void* context = nullptr;
-  AvenHardwareKeyCall key = nullptr;
+  CUSTOS_ABI_POINTER void* context = nullptr;
+  CustosHardwareKeyCall key = nullptr;
 };
 
 // Binding only: this does not implement a native encrypted-storage backend.
@@ -67,17 +67,17 @@ class Client {
   uint32_t OpenHardwareJournal(std::span<const uint8_t, 16> id,
                                std::string_view absolute_utf8_path);
   uint32_t PrepareHardware(std::span<const uint8_t, 16> id,
-                           const AvenHardwareRequest& request,
+                           const CustosHardwareRequest& request,
                            std::string_view exact_utf8_secret);
-  uint32_t HardwareCommand(const AvenHardwareRequest& request,
+  uint32_t HardwareCommand(const CustosHardwareRequest& request,
                            std::string_view exact_utf8_secret,
                            std::span<const uint8_t> auxiliary,
                            Buffer& out);
   uint32_t HardwareAvailability(uint64_t now_seconds,
-                                AvenHardwareAvailability& out);
+                                CustosHardwareAvailability& out);
   uint32_t RestoreHardware(std::span<const uint8_t, 16> id,
                            std::span<const uint8_t> kit,
-                           const AvenHardwareRequest& request,
+                           const CustosHardwareRequest& request,
                            std::string_view exact_utf8_secret);
   // Unauthenticated UI hint; UINT32_MAX means invalid/unavailable.
   uint32_t AuthenticationPolicy() const;
@@ -134,21 +134,21 @@ class Client {
   const std::thread::id thread_;
   const BackendCallbacks backend_;
   const HardwareCallbacks hardware_;
-  AvenCallbacks callbacks_{};
-  AvenHardwareCallbacks hardware_callbacks_{};
+  CustosCallbacks callbacks_{};
+  CustosHardwareCallbacks hardware_callbacks_{};
   std::array<uint8_t, 16> hardware_id_{};
   bool hardware_admitted_ = false;
   bool adoption_pending_ = false;
-  AVEN_CRYPTO_ABI_POINTER AvenPrepared* prepared_ = nullptr;
-  AVEN_CRYPTO_ABI_POINTER AvenVault* vault_ = nullptr;
-  AVEN_CRYPTO_ABI_POINTER AvenJournal* journal_ = nullptr;
+  CUSTOS_ABI_POINTER CustosPrepared* prepared_ = nullptr;
+  CUSTOS_ABI_POINTER CustosVault* vault_ = nullptr;
+  CUSTOS_ABI_POINTER CustosJournal* journal_ = nullptr;
   bool active_ = false;
 };
 
 // Convert canonical textual UUID bytes, never a native GUID struct layout.
 bool ParseVaultId(std::string_view canonical, std::array<uint8_t, 16>& out);
 
-}  // namespace aven::crypto::windows
+}  // namespace custos::windows
 
-#undef AVEN_CRYPTO_ABI_POINTER
+#undef CUSTOS_ABI_POINTER
 #endif

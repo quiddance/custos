@@ -1,10 +1,10 @@
-import CAvenCrypto
+import CCustos
 import Foundation
 import LocalAuthentication
 import Security
 import XCTest
 
-@testable import AvenCryptoMac
+@testable import CustosMac
 
 final class HardwareContextTests: XCTestCase {
   private var root: URL!
@@ -16,7 +16,7 @@ final class HardwareContextTests: XCTestCase {
     try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
     let path = Array(root.appendingPathComponent("journal.sqlite").path.utf8)
     let code = path.withUnsafeBufferPointer {
-      aven_crypto_journal_open($0.baseAddress, $0.count, &journal)
+      custos_journal_open($0.baseAddress, $0.count, &journal)
     }
     XCTAssertEqual(code, 0)
     let opened = try XCTUnwrap(journal)
@@ -25,7 +25,7 @@ final class HardwareContextTests: XCTestCase {
 
   override func tearDownWithError() throws {
     store = nil
-    if let journal { aven_crypto_journal_free(journal) }
+    if let journal { custos_journal_free(journal) }
     journal = nil
     if let root { try FileManager.default.removeItem(at: root) }
   }

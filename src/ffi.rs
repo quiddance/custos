@@ -1,6 +1,6 @@
 //! Stable C ABI for Swift, Objective-C, C and C++. Handles are thread-confined.
 //! Foreign callers own pointer validity, non-overlap and callback lifetimes.
-//! See `include/aven_crypto.h` for the complete ownership and callback contract.
+//! See `include/custos.h` for the complete ownership and callback contract.
 use crate::*;
 use std::{
     ffi::c_void,
@@ -298,14 +298,14 @@ unsafe fn adapters(
 }
 
 #[no_mangle]
-pub extern "C" fn aven_crypto_abi_version() -> u32 {
+pub extern "C" fn custos_abi_version() -> u32 {
     1
 }
 
 /// # Safety
-/// Follow the pointer, output and ownership contract in `aven_crypto.h`.
+/// Follow the pointer, output and ownership contract in `custos.h`.
 #[no_mangle]
-pub unsafe extern "C" fn aven_crypto_prepare(
+pub unsafe extern "C" fn custos_prepare(
     secret: *const u8,
     len: usize,
     out: *mut *mut PreparedHandle,
@@ -326,7 +326,7 @@ pub unsafe extern "C" fn aven_crypto_prepare(
 /// # Safety
 /// Follow all pointer/callback ownership rules in the C header. id is 16 bytes.
 #[no_mangle]
-pub unsafe extern "C" fn aven_crypto_prepare_for_id(
+pub unsafe extern "C" fn custos_prepare_for_id(
     id: *const u8,
     policy: u32,
     secret: *const u8,
@@ -364,19 +364,16 @@ pub unsafe extern "C" fn aven_crypto_prepare_for_id(
     })
 }
 /// # Safety
-/// secret is a readable UTF-8 buffer with len bytes, as in aven_crypto_prepare.
+/// secret is a readable UTF-8 buffer with len bytes, as in custos_prepare.
 #[no_mangle]
-pub unsafe extern "C" fn aven_crypto_validate_application_secret(
-    secret: *const u8,
-    len: usize,
-) -> u32 {
+pub unsafe extern "C" fn custos_validate_application_secret(secret: *const u8, len: usize) -> u32 {
     // SAFETY: validation has the same bounded borrowed-input contract as preparation.
     run(|| validate_application_secret(unsafe { password(secret, len)? }))
 }
 /// # Safety
 /// Pass a live prepared handle and empty, exclusive output buffers; see the header.
 #[no_mangle]
-pub unsafe extern "C" fn aven_crypto_prepared_export(
+pub unsafe extern "C" fn custos_prepared_export(
     handle: *mut PreparedHandle,
     kit: *mut Buffer,
     id: *mut Buffer,
@@ -402,7 +399,7 @@ pub unsafe extern "C" fn aven_crypto_prepared_export(
 /// # Safety
 /// Follow the handle, callbacks and buffer lifetimes specified in the C header.
 #[no_mangle]
-pub unsafe extern "C" fn aven_crypto_create(
+pub unsafe extern "C" fn custos_create(
     handle: *mut PreparedHandle,
     saved_kit: *const u8,
     kit_len: usize,
@@ -440,7 +437,7 @@ pub unsafe extern "C" fn aven_crypto_create(
 /// # Safety
 /// Follow the handle, callbacks and buffer lifetimes specified in the C header.
 #[no_mangle]
-pub unsafe extern "C" fn aven_crypto_load(
+pub unsafe extern "C" fn custos_load(
     id: *const u8,
     callbacks: *const Callbacks,
     out: *mut *mut VaultHandle,
@@ -470,7 +467,7 @@ pub unsafe extern "C" fn aven_crypto_load(
 /// # Safety
 /// Follow the handle, callbacks and buffer lifetimes specified in the C header.
 #[no_mangle]
-pub unsafe extern "C" fn aven_crypto_restore(
+pub unsafe extern "C" fn custos_restore(
     id: *const u8,
     kit: *const u8,
     kit_len: usize,
@@ -501,9 +498,9 @@ pub unsafe extern "C" fn aven_crypto_restore(
     })
 }
 /// # Safety
-/// Same contract as aven_crypto_restore, with explicit application password policy.
+/// Same contract as custos_restore, with explicit application password policy.
 #[no_mangle]
-pub unsafe extern "C" fn aven_crypto_restore_application(
+pub unsafe extern "C" fn custos_restore_application(
     id: *const u8,
     kit: *const u8,
     kit_len: usize,
@@ -536,7 +533,7 @@ pub unsafe extern "C" fn aven_crypto_restore_application(
 /// # Safety
 /// Follow the command input, handle and output buffer contract in the C header.
 #[no_mangle]
-pub unsafe extern "C" fn aven_crypto_command(
+pub unsafe extern "C" fn custos_command(
     handle: *mut VaultHandle,
     command: u32,
     secret: *const u8,
@@ -622,14 +619,14 @@ pub unsafe extern "C" fn aven_crypto_command(
 /// # Safety
 /// Handle is null or a live vault handle owned by this thread.
 #[no_mangle]
-pub unsafe extern "C" fn aven_crypto_status(handle: *const VaultHandle) -> u32 {
+pub unsafe extern "C" fn custos_status(handle: *const VaultHandle) -> u32 {
     // SAFETY: the caller guarantees pointer validity; null returns an invalid sentinel.
     unsafe { handle.as_ref() }.map_or(u32::MAX, |h| h.vault.status() as u32)
 }
 /// # Safety
 /// Handle is null or a live vault handle owned by this thread. This is only a UI hint.
 #[no_mangle]
-pub unsafe extern "C" fn aven_crypto_authentication_policy(handle: *const VaultHandle) -> u32 {
+pub unsafe extern "C" fn custos_authentication_policy(handle: *const VaultHandle) -> u32 {
     // SAFETY: the caller guarantees pointer validity; null returns an invalid sentinel.
     unsafe { handle.as_ref() }
         .and_then(|h| h.vault.envelope().ok())
@@ -642,9 +639,7 @@ pub unsafe extern "C" fn aven_crypto_authentication_policy(handle: *const VaultH
 /// # Safety
 /// Handle is null or a live vault handle owned by this thread. Routing hint only.
 #[no_mangle]
-pub unsafe extern "C" fn aven_crypto_uses_hardware_authentication(
-    handle: *const VaultHandle,
-) -> u32 {
+pub unsafe extern "C" fn custos_uses_hardware_authentication(handle: *const VaultHandle) -> u32 {
     // SAFETY: the caller guarantees pointer validity; null returns an invalid sentinel.
     unsafe { handle.as_ref() }
         .and_then(|h| h.vault.envelope().ok())
@@ -653,16 +648,16 @@ pub unsafe extern "C" fn aven_crypto_uses_hardware_authentication(
 /// # Safety
 /// Pass the original live handle once, or null. Never use it afterward.
 #[no_mangle]
-pub unsafe extern "C" fn aven_crypto_prepared_free(handle: *mut PreparedHandle) {
+pub unsafe extern "C" fn custos_prepared_free(handle: *mut PreparedHandle) {
     if !handle.is_null() {
-        // SAFETY: pointer came from Box::into_raw in aven_crypto_prepare and is freed once.
+        // SAFETY: pointer came from Box::into_raw in custos_prepare and is freed once.
         drop(unsafe { Box::from_raw(handle) });
     }
 }
 /// # Safety
 /// Pass the original live handle once, or null. Callbacks remain valid until return.
 #[no_mangle]
-pub unsafe extern "C" fn aven_crypto_vault_free(handle: *mut VaultHandle) {
+pub unsafe extern "C" fn custos_vault_free(handle: *mut VaultHandle) {
     if !handle.is_null() {
         // SAFETY: pointer came from this library and caller transfers sole ownership back.
         drop(unsafe { Box::from_raw(handle) });
@@ -671,7 +666,7 @@ pub unsafe extern "C" fn aven_crypto_vault_free(handle: *mut VaultHandle) {
 /// # Safety
 /// Buffer is null, empty, or an unmodified buffer returned by this library, freed once.
 #[no_mangle]
-pub unsafe extern "C" fn aven_crypto_buffer_free(buffer: *mut Buffer) {
+pub unsafe extern "C" fn custos_buffer_free(buffer: *mut Buffer) {
     // SAFETY: caller owns the output object exclusively; null is a no-op.
     if let Some(buffer) = unsafe { buffer.as_mut() } {
         if !buffer.data.is_null() {
@@ -694,14 +689,14 @@ pub struct JournalHandle {
 }
 
 #[no_mangle]
-pub extern "C" fn aven_crypto_has_sqlite() -> u32 {
+pub extern "C" fn custos_has_sqlite() -> u32 {
     u32::from(cfg!(feature = "sqlite"))
 }
 
 /// # Safety
 /// Path is valid UTF-8, out is an exclusive null output slot; see the C header.
 #[no_mangle]
-pub unsafe extern "C" fn aven_crypto_journal_open(
+pub unsafe extern "C" fn custos_journal_open(
     path: *const u8,
     len: usize,
     out: *mut *mut JournalHandle,
@@ -734,7 +729,7 @@ pub unsafe extern "C" fn aven_crypto_journal_open(
 /// # Safety
 /// Handle is live and exclusive; out is an empty SDK buffer output.
 #[no_mangle]
-pub unsafe extern "C" fn aven_crypto_journal_read(
+pub unsafe extern "C" fn custos_journal_read(
     handle: *mut JournalHandle,
     previous: u32,
     out: *mut Buffer,
@@ -768,7 +763,7 @@ pub unsafe extern "C" fn aven_crypto_journal_read(
 /// # Safety
 /// Follow journal callback CAS pointer rules in the C header; handle is exclusive.
 #[no_mangle]
-pub unsafe extern "C" fn aven_crypto_journal_cas(
+pub unsafe extern "C" fn custos_journal_cas(
     handle: *mut JournalHandle,
     expected: *const u8,
     expected_len: usize,
@@ -792,7 +787,7 @@ pub unsafe extern "C" fn aven_crypto_journal_cas(
 /// # Safety
 /// Transfer an original live SDK journal handle once, or pass null.
 #[no_mangle]
-pub unsafe extern "C" fn aven_crypto_journal_free(handle: *mut JournalHandle) {
+pub unsafe extern "C" fn custos_journal_free(handle: *mut JournalHandle) {
     if !handle.is_null() {
         // SAFETY: pointer came from this library's Box::into_raw and is freed once.
         drop(unsafe { Box::from_raw(handle) });

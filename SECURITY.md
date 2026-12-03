@@ -1,6 +1,6 @@
 # Security model
 
-aven-crypto coordinates encrypted storage at rest. An attacker may obtain copies of the encrypted vault, its key envelope and its journal. They may alter, truncate, replay or remove those files. The host process, OS random source, selected cryptographic implementations, credential adapter and storage adapter are trusted while they are running.
+custos coordinates encrypted storage at rest. An attacker may obtain copies of the encrypted vault, its key envelope and its journal. They may alter, truncate, replay or remove those files. The host process, OS random source, selected cryptographic implementations, credential adapter and storage adapter are trusted while they are running.
 
 ## What the SDK enforces
 

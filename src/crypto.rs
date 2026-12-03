@@ -163,6 +163,27 @@ mod tests {
         assert!(decrypt(&root, &[4; 24], b"identity", &ciphertext).is_err());
     }
     #[test]
+    fn recovery_kit_and_backend_key_keep_v1_format() {
+        // Frozen synthetic bytes from the pre-Custos format, independent of its writer.
+        let encoded = [
+            65, 86, 69, 78, 82, 67, 86, 82, 1, 0, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18,
+            18, 18, 18, 18, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65,
+            65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 144, 190, 98, 123, 153, 1, 231,
+            3, 58, 230, 61, 185, 94, 28, 241, 2, 70, 129, 145, 49, 98, 111, 110, 113, 206, 189,
+            125, 241, 106, 205, 76, 224,
+        ];
+        let kit = RecoveryKit::import(&encoded, Id([0x12; 16])).unwrap();
+        assert_eq!(&*kit.export(), &encoded);
+        assert_eq!(
+            kit.backend_key().unwrap().expose(),
+            &[
+                101, 113, 14, 34, 153, 131, 129, 38, 72, 123, 102, 153, 33, 198, 185, 143, 114, 31,
+                210, 138, 106, 148, 226, 111, 15, 97, 42, 183, 37, 50, 126, 234
+            ]
+        );
+    }
+
+    #[test]
     fn hkdf_rfc5869_case_one() {
         let ikm = [0x0b; 22];
         let salt = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];

@@ -1,4 +1,4 @@
-#include "aven_crypto_windows_client.h"
+#include "custos_windows_client.h"
 
 #include <algorithm>
 #include <exception>
@@ -8,35 +8,35 @@
 #include <windows.h>
 #endif
 
-namespace aven::crypto::windows {
+namespace custos::windows {
 namespace {
 struct Functions {
-  decltype(&aven_crypto_abi_version) abi_version = nullptr;
-  decltype(&aven_crypto_has_sqlite) has_sqlite = nullptr;
-  decltype(&aven_crypto_prepare_for_id) prepare_for_id = nullptr;
-  decltype(&aven_crypto_validate_application_secret)
+  decltype(&custos_abi_version) abi_version = nullptr;
+  decltype(&custos_has_sqlite) has_sqlite = nullptr;
+  decltype(&custos_prepare_for_id) prepare_for_id = nullptr;
+  decltype(&custos_validate_application_secret)
       validate_application_secret = nullptr;
-  decltype(&aven_crypto_prepared_export) prepared_export = nullptr;
-  decltype(&aven_crypto_create) create = nullptr;
-  decltype(&aven_crypto_load) load = nullptr;
-  decltype(&aven_crypto_restore) restore = nullptr;
-  decltype(&aven_crypto_command) command = nullptr;
-  decltype(&aven_crypto_status) status = nullptr;
-  decltype(&aven_crypto_prepared_free) prepared_free = nullptr;
-  decltype(&aven_crypto_vault_free) vault_free = nullptr;
-  decltype(&aven_crypto_buffer_free) buffer_free = nullptr;
-  decltype(&aven_crypto_journal_open) journal_open = nullptr;
-  decltype(&aven_crypto_journal_read) journal_read = nullptr;
-  decltype(&aven_crypto_journal_cas) journal_cas = nullptr;
-  decltype(&aven_crypto_journal_free) journal_free = nullptr;
-  decltype(&aven_crypto_prepare_hardware) prepare_hardware = nullptr;
-  decltype(&aven_crypto_hardware_command) hardware_command = nullptr;
-  decltype(&aven_crypto_hardware_availability) hardware_availability = nullptr;
-  decltype(&aven_crypto_restore_hardware) restore_hardware = nullptr;
-  decltype(&aven_crypto_retry_read) retry_read = nullptr;
-  decltype(&aven_crypto_retry_cas) retry_cas = nullptr;
-  decltype(&aven_crypto_authentication_policy) authentication_policy = nullptr;
-  decltype(&aven_crypto_uses_hardware_authentication)
+  decltype(&custos_prepared_export) prepared_export = nullptr;
+  decltype(&custos_create) create = nullptr;
+  decltype(&custos_load) load = nullptr;
+  decltype(&custos_restore) restore = nullptr;
+  decltype(&custos_command) command = nullptr;
+  decltype(&custos_status) status = nullptr;
+  decltype(&custos_prepared_free) prepared_free = nullptr;
+  decltype(&custos_vault_free) vault_free = nullptr;
+  decltype(&custos_buffer_free) buffer_free = nullptr;
+  decltype(&custos_journal_open) journal_open = nullptr;
+  decltype(&custos_journal_read) journal_read = nullptr;
+  decltype(&custos_journal_cas) journal_cas = nullptr;
+  decltype(&custos_journal_free) journal_free = nullptr;
+  decltype(&custos_prepare_hardware) prepare_hardware = nullptr;
+  decltype(&custos_hardware_command) hardware_command = nullptr;
+  decltype(&custos_hardware_availability) hardware_availability = nullptr;
+  decltype(&custos_restore_hardware) restore_hardware = nullptr;
+  decltype(&custos_retry_read) retry_read = nullptr;
+  decltype(&custos_retry_cas) retry_cas = nullptr;
+  decltype(&custos_authentication_policy) authentication_policy = nullptr;
+  decltype(&custos_uses_hardware_authentication)
       uses_hardware_authentication = nullptr;
   bool complete = false;
 };
@@ -56,97 +56,97 @@ const Functions& Api() {
     if (separator == location.npos)
       return result;
     location.resize(separator + 1);
-    location += L"aven_crypto.dll";
+    location += L"custos.dll";
     const HMODULE module = LoadLibraryExW(
         location.c_str(), nullptr,
         LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
     if (!module)
       return result;
     result.abi_version = reinterpret_cast<decltype(result.abi_version)>(
-        GetProcAddress(module, "aven_crypto_abi_version"));
+        GetProcAddress(module, "custos_abi_version"));
     result.has_sqlite = reinterpret_cast<decltype(result.has_sqlite)>(
-        GetProcAddress(module, "aven_crypto_has_sqlite"));
+        GetProcAddress(module, "custos_has_sqlite"));
     result.prepare_for_id = reinterpret_cast<decltype(result.prepare_for_id)>(
-        GetProcAddress(module, "aven_crypto_prepare_for_id"));
+        GetProcAddress(module, "custos_prepare_for_id"));
     result.validate_application_secret =
         reinterpret_cast<decltype(result.validate_application_secret)>(
-            GetProcAddress(module, "aven_crypto_validate_application_secret"));
+            GetProcAddress(module, "custos_validate_application_secret"));
     result.prepared_export = reinterpret_cast<decltype(result.prepared_export)>(
-        GetProcAddress(module, "aven_crypto_prepared_export"));
+        GetProcAddress(module, "custos_prepared_export"));
     result.create = reinterpret_cast<decltype(result.create)>(
-        GetProcAddress(module, "aven_crypto_create"));
+        GetProcAddress(module, "custos_create"));
     result.load = reinterpret_cast<decltype(result.load)>(
-        GetProcAddress(module, "aven_crypto_load"));
+        GetProcAddress(module, "custos_load"));
     result.restore = reinterpret_cast<decltype(result.restore)>(
-        GetProcAddress(module, "aven_crypto_restore"));
+        GetProcAddress(module, "custos_restore"));
     result.command = reinterpret_cast<decltype(result.command)>(
-        GetProcAddress(module, "aven_crypto_command"));
+        GetProcAddress(module, "custos_command"));
     result.status = reinterpret_cast<decltype(result.status)>(
-        GetProcAddress(module, "aven_crypto_status"));
+        GetProcAddress(module, "custos_status"));
     result.prepared_free = reinterpret_cast<decltype(result.prepared_free)>(
-        GetProcAddress(module, "aven_crypto_prepared_free"));
+        GetProcAddress(module, "custos_prepared_free"));
     result.vault_free = reinterpret_cast<decltype(result.vault_free)>(
-        GetProcAddress(module, "aven_crypto_vault_free"));
+        GetProcAddress(module, "custos_vault_free"));
     result.buffer_free = reinterpret_cast<decltype(result.buffer_free)>(
-        GetProcAddress(module, "aven_crypto_buffer_free"));
+        GetProcAddress(module, "custos_buffer_free"));
     result.journal_open = reinterpret_cast<decltype(result.journal_open)>(
-        GetProcAddress(module, "aven_crypto_journal_open"));
+        GetProcAddress(module, "custos_journal_open"));
     result.journal_read = reinterpret_cast<decltype(result.journal_read)>(
-        GetProcAddress(module, "aven_crypto_journal_read"));
+        GetProcAddress(module, "custos_journal_read"));
     result.journal_cas = reinterpret_cast<decltype(result.journal_cas)>(
-        GetProcAddress(module, "aven_crypto_journal_cas"));
+        GetProcAddress(module, "custos_journal_cas"));
     result.journal_free = reinterpret_cast<decltype(result.journal_free)>(
-        GetProcAddress(module, "aven_crypto_journal_free"));
+        GetProcAddress(module, "custos_journal_free"));
     result.prepare_hardware =
         reinterpret_cast<decltype(result.prepare_hardware)>(
-            GetProcAddress(module, "aven_crypto_prepare_hardware"));
+            GetProcAddress(module, "custos_prepare_hardware"));
     result.hardware_command =
         reinterpret_cast<decltype(result.hardware_command)>(
-            GetProcAddress(module, "aven_crypto_hardware_command"));
+            GetProcAddress(module, "custos_hardware_command"));
     result.hardware_availability =
         reinterpret_cast<decltype(result.hardware_availability)>(
-            GetProcAddress(module, "aven_crypto_hardware_availability"));
+            GetProcAddress(module, "custos_hardware_availability"));
     result.restore_hardware =
         reinterpret_cast<decltype(result.restore_hardware)>(
-            GetProcAddress(module, "aven_crypto_restore_hardware"));
+            GetProcAddress(module, "custos_restore_hardware"));
     result.retry_read = reinterpret_cast<decltype(result.retry_read)>(
-        GetProcAddress(module, "aven_crypto_retry_read"));
+        GetProcAddress(module, "custos_retry_read"));
     result.retry_cas = reinterpret_cast<decltype(result.retry_cas)>(
-        GetProcAddress(module, "aven_crypto_retry_cas"));
+        GetProcAddress(module, "custos_retry_cas"));
     result.authentication_policy =
         reinterpret_cast<decltype(result.authentication_policy)>(
-            GetProcAddress(module, "aven_crypto_authentication_policy"));
+            GetProcAddress(module, "custos_authentication_policy"));
     result.uses_hardware_authentication =
         reinterpret_cast<decltype(result.uses_hardware_authentication)>(
-            GetProcAddress(module, "aven_crypto_uses_hardware_authentication"));
+            GetProcAddress(module, "custos_uses_hardware_authentication"));
 #else
-    result.abi_version = &aven_crypto_abi_version;
-    result.has_sqlite = &aven_crypto_has_sqlite;
-    result.prepare_for_id = &aven_crypto_prepare_for_id;
+    result.abi_version = &custos_abi_version;
+    result.has_sqlite = &custos_has_sqlite;
+    result.prepare_for_id = &custos_prepare_for_id;
     result.validate_application_secret =
-        &aven_crypto_validate_application_secret;
-    result.prepared_export = &aven_crypto_prepared_export;
-    result.create = &aven_crypto_create;
-    result.load = &aven_crypto_load;
-    result.restore = &aven_crypto_restore;
-    result.command = &aven_crypto_command;
-    result.status = &aven_crypto_status;
-    result.prepared_free = &aven_crypto_prepared_free;
-    result.vault_free = &aven_crypto_vault_free;
-    result.buffer_free = &aven_crypto_buffer_free;
-    result.journal_open = &aven_crypto_journal_open;
-    result.journal_read = &aven_crypto_journal_read;
-    result.journal_cas = &aven_crypto_journal_cas;
-    result.journal_free = &aven_crypto_journal_free;
-    result.prepare_hardware = &aven_crypto_prepare_hardware;
-    result.hardware_command = &aven_crypto_hardware_command;
-    result.hardware_availability = &aven_crypto_hardware_availability;
-    result.restore_hardware = &aven_crypto_restore_hardware;
-    result.retry_read = &aven_crypto_retry_read;
-    result.retry_cas = &aven_crypto_retry_cas;
-    result.authentication_policy = &aven_crypto_authentication_policy;
+        &custos_validate_application_secret;
+    result.prepared_export = &custos_prepared_export;
+    result.create = &custos_create;
+    result.load = &custos_load;
+    result.restore = &custos_restore;
+    result.command = &custos_command;
+    result.status = &custos_status;
+    result.prepared_free = &custos_prepared_free;
+    result.vault_free = &custos_vault_free;
+    result.buffer_free = &custos_buffer_free;
+    result.journal_open = &custos_journal_open;
+    result.journal_read = &custos_journal_read;
+    result.journal_cas = &custos_journal_cas;
+    result.journal_free = &custos_journal_free;
+    result.prepare_hardware = &custos_prepare_hardware;
+    result.hardware_command = &custos_hardware_command;
+    result.hardware_availability = &custos_hardware_availability;
+    result.restore_hardware = &custos_restore_hardware;
+    result.retry_read = &custos_retry_read;
+    result.retry_cas = &custos_retry_cas;
+    result.authentication_policy = &custos_authentication_policy;
     result.uses_hardware_authentication =
-        &aven_crypto_uses_hardware_authentication;
+        &custos_uses_hardware_authentication;
 #endif
     result.complete =
         result.abi_version && result.has_sqlite && result.prepare_for_id &&
@@ -205,23 +205,23 @@ Client::~Client() {
 }
 uint32_t Client::Available() {
   return Api().complete && Api().abi_version() == 1 && Api().has_sqlite() == 1
-             ? AVEN_OK
-             : AVEN_UNAVAILABLE;
+             ? CUSTOS_OK
+             : CUSTOS_UNAVAILABLE;
 }
 uint32_t Client::ValidateSecret(std::string_view secret) {
-  return Available() == AVEN_OK
+  return Available() == CUSTOS_OK
              ? Api().validate_application_secret(Bytes(secret), secret.size())
-             : AVEN_UNAVAILABLE;
+             : CUSTOS_UNAVAILABLE;
 }
 uint32_t Client::Enter() {
   if (thread_ != std::this_thread::get_id())
-    return AVEN_STATE_ERROR;
+    return CUSTOS_STATE_ERROR;
   if (active_)
-    return AVEN_BUSY;
-  if (Available() != AVEN_OK || !backend_.backend)
-    return AVEN_UNAVAILABLE;
+    return CUSTOS_BUSY;
+  if (Available() != CUSTOS_OK || !backend_.backend)
+    return CUSTOS_UNAVAILABLE;
   active_ = true;
-  return AVEN_OK;
+  return CUSTOS_OK;
 }
 void Client::Leave() {
   active_ = false;
@@ -231,25 +231,25 @@ bool Client::InCallback() const {
 }
 uint32_t Client::OpenJournal(std::string_view path) {
   const auto admitted = Enter();
-  if (admitted != AVEN_OK)
+  if (admitted != CUSTOS_OK)
     return admitted;
   const auto result =
       journal_ || vault_ || hardware_admitted_
-          ? AVEN_STATE_ERROR
+          ? CUSTOS_STATE_ERROR
           : Api().journal_open(Bytes(path), path.size(), &journal_);
   Leave();
   return result;
 }
 uint32_t Client::Admit(const uint8_t* id, bool adopt) {
   if (!InCallback() || !backend_.admit)
-    return AVEN_STATE_ERROR;
+    return CUSTOS_STATE_ERROR;
 #if defined(__cpp_exceptions) || defined(_CPPUNWIND)
   try {
 #endif
     return backend_.admit(backend_.context, id, this, adopt);
 #if defined(__cpp_exceptions) || defined(_CPPUNWIND)
   } catch (...) {
-    return AVEN_ADAPTER_ERROR;
+    return CUSTOS_ADAPTER_ERROR;
   }
 #endif
 }
@@ -259,13 +259,13 @@ bool Client::HardwareReady() const {
 uint32_t Client::OpenHardwareJournal(std::span<const uint8_t, 16> id,
                                      std::string_view path) {
   const auto admitted = Enter();
-  if (admitted != AVEN_OK)
+  if (admitted != CUSTOS_OK)
     return admitted;
-  uint32_t result = AVEN_STATE_ERROR;
+  uint32_t result = CUSTOS_STATE_ERROR;
   if (!journal_ && !prepared_ && !vault_ && !hardware_admitted_) {
-    result = !backend_.admit || !hardware_.key ? AVEN_UNAVAILABLE
+    result = !backend_.admit || !hardware_.key ? CUSTOS_UNAVAILABLE
                                                : Admit(id.data(), false);
-    if (result == AVEN_OK) {
+    if (result == CUSTOS_OK) {
       std::ranges::copy(id, hardware_id_.begin());
       hardware_admitted_ = true;
       adoption_pending_ = true;
@@ -277,39 +277,39 @@ uint32_t Client::OpenHardwareJournal(std::span<const uint8_t, 16> id,
   return result;
 }
 uint32_t Client::PrepareHardware(std::span<const uint8_t, 16> id,
-                                 const AvenHardwareRequest& request,
+                                 const CustosHardwareRequest& request,
                                  std::string_view secret) {
   const auto admitted = Enter();
-  if (admitted != AVEN_OK)
+  if (admitted != CUSTOS_OK)
     return admitted;
-  uint32_t result = AVEN_STATE_ERROR;
+  uint32_t result = CUSTOS_STATE_ERROR;
   if (HardwareReady() && !prepared_ && !vault_ &&
       std::equal(id.begin(), id.end(), hardware_id_.begin())) {
-    AvenBuffer existing{};
+    CustosBuffer existing{};
     result = Api().journal_read(journal_, 0, &existing);
     Api().buffer_free(&existing);
-    if (result == AVEN_NOT_FOUND) {
+    if (result == CUSTOS_NOT_FOUND) {
       result = Api().prepare_hardware(id.data(), &request, Bytes(secret),
                                       secret.size(), &hardware_callbacks_,
                                       &prepared_);
-    } else if (result == AVEN_OK) {
-      result = AVEN_CONFLICT;
+    } else if (result == CUSTOS_OK) {
+      result = CUSTOS_CONFLICT;
     }
   }
   Leave();
   return result;
 }
-uint32_t Client::HardwareCommand(const AvenHardwareRequest& request,
+uint32_t Client::HardwareCommand(const CustosHardwareRequest& request,
                                  std::string_view secret,
                                  std::span<const uint8_t> auxiliary,
                                  Buffer& out) {
   const auto admitted = Enter();
-  if (admitted != AVEN_OK)
+  if (admitted != CUSTOS_OK)
     return admitted;
   out.Reset();
   const auto result =
       !HardwareReady() || !vault_
-          ? AVEN_STATE_ERROR
+          ? CUSTOS_STATE_ERROR
           : Api().hardware_command(
                 vault_, &hardware_callbacks_, &request, Bytes(secret),
                 secret.size(), auxiliary.data(), auxiliary.size(), &out.value_);
@@ -317,13 +317,13 @@ uint32_t Client::HardwareCommand(const AvenHardwareRequest& request,
   return result;
 }
 uint32_t Client::HardwareAvailability(uint64_t now,
-                                      AvenHardwareAvailability& out) {
+                                      CustosHardwareAvailability& out) {
   const auto admitted = Enter();
-  if (admitted != AVEN_OK)
+  if (admitted != CUSTOS_OK)
     return admitted;
   out = {};
   const auto result = !HardwareReady() || !vault_
-                          ? AVEN_STATE_ERROR
+                          ? CUSTOS_STATE_ERROR
                           : Api().hardware_availability(
                                 vault_, &hardware_callbacks_, now, &out);
   Leave();
@@ -331,15 +331,15 @@ uint32_t Client::HardwareAvailability(uint64_t now,
 }
 uint32_t Client::RestoreHardware(std::span<const uint8_t, 16> id,
                                  std::span<const uint8_t> kit,
-                                 const AvenHardwareRequest& request,
+                                 const CustosHardwareRequest& request,
                                  std::string_view secret) {
   const auto admitted = Enter();
-  if (admitted != AVEN_OK)
+  if (admitted != CUSTOS_OK)
     return admitted;
   const auto result =
       !HardwareReady() || prepared_ || vault_ ||
               !std::equal(id.begin(), id.end(), hardware_id_.begin())
-          ? AVEN_STATE_ERROR
+          ? CUSTOS_STATE_ERROR
           : Api().restore_hardware(id.data(), kit.data(), kit.size(), &request,
                                    Bytes(secret), secret.size(), &callbacks_,
                                    &hardware_callbacks_, &vault_);
@@ -360,11 +360,11 @@ uint32_t Client::Prepare(std::span<const uint8_t, 16> id,
                          uint32_t policy,
                          std::string_view secret) {
   const auto admitted = Enter();
-  if (admitted != AVEN_OK)
+  if (admitted != CUSTOS_OK)
     return admitted;
   const auto result =
       prepared_ || vault_ || hardware_admitted_
-          ? AVEN_STATE_ERROR
+          ? CUSTOS_STATE_ERROR
           : Api().prepare_for_id(id.data(), policy, Bytes(secret),
                                  secret.size(), &callbacks_, &prepared_);
   Leave();
@@ -372,9 +372,9 @@ uint32_t Client::Prepare(std::span<const uint8_t, 16> id,
 }
 uint32_t Client::ExportPrepared(Buffer& kit, Buffer& id) {
   const auto admitted = Enter();
-  if (admitted != AVEN_OK)
+  if (admitted != CUSTOS_OK)
     return admitted;
-  uint32_t result = AVEN_STATE_ERROR;
+  uint32_t result = CUSTOS_STATE_ERROR;
   if (prepared_ && &kit != &id) {
     kit.Reset();
     id.Reset();
@@ -385,10 +385,10 @@ uint32_t Client::ExportPrepared(Buffer& kit, Buffer& id) {
 }
 uint32_t Client::Create(std::span<const uint8_t> saved) {
   const auto admitted = Enter();
-  if (admitted != AVEN_OK)
+  if (admitted != CUSTOS_OK)
     return admitted;
   const auto result = !prepared_ || !journal_ || vault_
-                          ? AVEN_STATE_ERROR
+                          ? CUSTOS_STATE_ERROR
                           : Api().create(prepared_, saved.data(), saved.size(),
                                          &callbacks_, &vault_);
   Leave();
@@ -396,22 +396,22 @@ uint32_t Client::Create(std::span<const uint8_t> saved) {
 }
 uint32_t Client::DiscardPrepared() {
   const auto admitted = Enter();
-  if (admitted != AVEN_OK)
+  if (admitted != CUSTOS_OK)
     return admitted;
   Api().prepared_free(prepared_);
   prepared_ = nullptr;
   Leave();
-  return AVEN_OK;
+  return CUSTOS_OK;
 }
 uint32_t Client::Load(std::span<const uint8_t, 16> id) {
   const auto admitted = Enter();
-  if (admitted != AVEN_OK)
+  if (admitted != CUSTOS_OK)
     return admitted;
   const auto result =
       vault_ || prepared_ || !journal_ ||
               (hardware_admitted_ &&
                !std::equal(id.begin(), id.end(), hardware_id_.begin()))
-          ? AVEN_STATE_ERROR
+          ? CUSTOS_STATE_ERROR
           : Api().load(id.data(), &callbacks_, &vault_);
   Leave();
   return result;
@@ -420,11 +420,11 @@ uint32_t Client::Restore(std::span<const uint8_t, 16> id,
                          std::span<const uint8_t> kit,
                          std::string_view password) {
   const auto admitted = Enter();
-  if (admitted != AVEN_OK)
+  if (admitted != CUSTOS_OK)
     return admitted;
   const auto result =
       vault_ || prepared_ || !journal_ || hardware_admitted_
-          ? AVEN_STATE_ERROR
+          ? CUSTOS_STATE_ERROR
           : Api().restore(id.data(), kit.data(), kit.size(), Bytes(password),
                           password.size(), &callbacks_, &vault_);
   Leave();
@@ -435,11 +435,11 @@ uint32_t Client::Command(uint32_t command,
                          std::span<const uint8_t> auxiliary,
                          Buffer& out) {
   const auto admitted = Enter();
-  if (admitted != AVEN_OK)
+  if (admitted != CUSTOS_OK)
     return admitted;
   out.Reset();
   const auto result =
-      !vault_ ? AVEN_STATE_ERROR
+      !vault_ ? CUSTOS_STATE_ERROR
               : Api().command(vault_, command, Bytes(secret), secret.size(),
                               auxiliary.data(), auxiliary.size(), &out.value_);
   Leave();
@@ -457,13 +457,13 @@ uint32_t Client::Read(void* value,
                       size_t* written) {
   auto& self = *static_cast<Client*>(value);
   if (!self.InCallback() || !self.journal_ || !written)
-    return AVEN_STATE_ERROR;
+    return CUSTOS_STATE_ERROR;
   *written = 0;
-  AvenBuffer bytes{};
+  CustosBuffer bytes{};
   auto result = Api().journal_read(self.journal_, previous, &bytes);
-  if (result == AVEN_OK) {
+  if (result == CUSTOS_OK) {
     if (bytes.len > capacity || (bytes.len && (!bytes.data || !out))) {
-      result = AVEN_INVALID;
+      result = CUSTOS_INVALID;
     } else {
       if (bytes.len) {
         // SAFETY: the SDK owns the read buffer of bytes.len bytes. The branch
@@ -494,7 +494,7 @@ uint32_t Client::CAS(void* value,
   return self.InCallback() && self.journal_
              ? Api().journal_cas(self.journal_, expected, expected_len, next,
                                  next_len)
-             : AVEN_STATE_ERROR;
+             : CUSTOS_STATE_ERROR;
 }
 uint32_t Client::Backend(void* value,
                          uint32_t operation,
@@ -508,17 +508,17 @@ uint32_t Client::Backend(void* value,
                          size_t* written) {
   auto& self = *static_cast<Client*>(value);
   if (!self.InCallback() || !self.backend_.backend || !written)
-    return AVEN_STATE_ERROR;
+    return CUSTOS_STATE_ERROR;
   *written = 0;
 #if defined(__cpp_exceptions) || defined(_CPPUNWIND)
   try {
 #endif
-    if (operation == AVEN_BACKEND_ACQUIRE && self.adoption_pending_) {
+    if (operation == CUSTOS_BACKEND_ACQUIRE && self.adoption_pending_) {
       if (!id ||
           !std::equal(self.hardware_id_.begin(), self.hardware_id_.end(), id))
-        return AVEN_IDENTITY_ERROR;
+        return CUSTOS_IDENTITY_ERROR;
       const auto result = self.Admit(id, true);
-      if (result == AVEN_OK)
+      if (result == CUSTOS_OK)
         self.adoption_pending_ = false;
       return result;
     }
@@ -527,7 +527,7 @@ uint32_t Client::Backend(void* value,
                                  written);
 #if defined(__cpp_exceptions) || defined(_CPPUNWIND)
   } catch (...) {
-    return AVEN_ADAPTER_ERROR;
+    return CUSTOS_ADAPTER_ERROR;
   }
 #endif
 }
@@ -537,14 +537,14 @@ uint32_t Client::Key(void* value,
                      uint8_t* key) {
   auto& self = *static_cast<Client*>(value);
   if (!self.InCallback() || !self.backend_.key_store)
-    return AVEN_STATE_ERROR;
+    return CUSTOS_STATE_ERROR;
 #if defined(__cpp_exceptions) || defined(_CPPUNWIND)
   try {
 #endif
     return self.backend_.key_store(self.backend_.context, operation, id, key);
 #if defined(__cpp_exceptions) || defined(_CPPUNWIND)
   } catch (...) {
-    return AVEN_ADAPTER_ERROR;
+    return CUSTOS_ADAPTER_ERROR;
   }
 #endif
 }
@@ -556,7 +556,7 @@ uint32_t Client::HardwareKey(void* value,
                              uint8_t* key) {
   auto& self = *static_cast<Client*>(value);
   if (!self.InCallback() || !self.HardwareReady() || !id || !key)
-    return AVEN_STATE_ERROR;
+    return CUSTOS_STATE_ERROR;
 #if defined(__cpp_exceptions) || defined(_CPPUNWIND)
   try {
 #endif
@@ -564,7 +564,7 @@ uint32_t Client::HardwareKey(void* value,
                               key);
 #if defined(__cpp_exceptions) || defined(_CPPUNWIND)
   } catch (...) {
-    return AVEN_ADAPTER_ERROR;
+    return CUSTOS_ADAPTER_ERROR;
   }
 #endif
 }
@@ -575,13 +575,13 @@ uint32_t Client::RetryRead(void* value,
                            size_t* written) {
   auto& self = *static_cast<Client*>(value);
   if (!self.InCallback() || !self.HardwareReady() || !epoch || !written)
-    return AVEN_STATE_ERROR;
+    return CUSTOS_STATE_ERROR;
   *written = 0;
-  AvenBuffer bytes{};
+  CustosBuffer bytes{};
   auto result = Api().retry_read(self.journal_, epoch, &bytes);
-  if (result == AVEN_OK) {
+  if (result == CUSTOS_OK) {
     if (bytes.len > capacity || (bytes.len && (!bytes.data || !out))) {
-      result = AVEN_INVALID;
+      result = CUSTOS_INVALID;
     } else {
       if (bytes.len) {
         // SAFETY: SDK read allocation and caller capacity were checked above.
@@ -611,7 +611,7 @@ uint32_t Client::RetryCAS(void* value,
   return self.InCallback() && self.HardwareReady() && epoch
              ? Api().retry_cas(self.journal_, epoch, expected, expected_len,
                                next, next_len)
-             : AVEN_STATE_ERROR;
+             : CUSTOS_STATE_ERROR;
 }
 
 bool ParseVaultId(std::string_view text, std::array<uint8_t, 16>& out) {
@@ -641,4 +641,4 @@ bool ParseVaultId(std::string_view text, std::array<uint8_t, 16>& out) {
   out = parsed;
   return true;
 }
-}  // namespace aven::crypto::windows
+}  // namespace custos::windows

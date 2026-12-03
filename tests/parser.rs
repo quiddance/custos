@@ -1,4 +1,4 @@
-use aven_crypto::{Envelope, Id, Record, RecoveryKit};
+use custos::{Envelope, Id, Record, RecoveryKit};
 #[test]
 fn bounded_random_and_nested_inputs_never_panic() {
     let mut state = 0x91ab3754u32;

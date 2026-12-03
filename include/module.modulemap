@@ -1,4 +1,4 @@
-module CAvenCrypto {
-    header "aven_crypto.h"
+module CCustos {
+    header "custos.h"
     export *
 }

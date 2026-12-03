@@ -12,7 +12,7 @@ from pathlib import Path
 
 def exercise(helper):
     processes = []
-    with tempfile.TemporaryDirectory(prefix="aven-crypto-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="custos-") as temporary:
         work = Path(temporary)
         os.chmod(work, 0o700)
         (work / "tpm").mkdir(mode=0o700)

@@ -183,7 +183,7 @@ unsafe fn id(value: *const u8) -> Result<Id> {
 /// Inputs are readable, disjoint from the exclusive null output slot. Callbacks
 /// obey the C header and remain alive for the entire synchronous call.
 #[no_mangle]
-pub unsafe extern "C" fn aven_crypto_prepare_hardware(
+pub unsafe extern "C" fn custos_prepare_hardware(
     vault_id: *const u8,
     req: *const HardwareRequest,
     secret: *const u8,
@@ -223,7 +223,7 @@ pub unsafe extern "C" fn aven_crypto_prepare_hardware(
 /// # Safety
 /// The vault is exclusively held. Inputs, callbacks and empty output obey the C header.
 #[no_mangle]
-pub unsafe extern "C" fn aven_crypto_hardware_command(
+pub unsafe extern "C" fn custos_hardware_command(
     handle: *mut VaultHandle,
     callbacks: *const HardwareCallbacks,
     req: *const HardwareRequest,
@@ -345,7 +345,7 @@ pub unsafe extern "C" fn aven_crypto_hardware_command(
 /// # Safety
 /// Live handle, synchronous callbacks and exclusive writable output; the result is a UI hint.
 #[no_mangle]
-pub unsafe extern "C" fn aven_crypto_hardware_availability(
+pub unsafe extern "C" fn custos_hardware_availability(
     handle: *const VaultHandle,
     callbacks: *const HardwareCallbacks,
     now: u64,
@@ -384,7 +384,7 @@ pub unsafe extern "C" fn aven_crypto_hardware_availability(
 /// # Safety
 /// Valid ID, saved kit and UTF-8 password; both callback structs remain live; out is a null slot.
 #[no_mangle]
-pub unsafe extern "C" fn aven_crypto_restore_hardware(
+pub unsafe extern "C" fn custos_restore_hardware(
     vault_id: *const u8,
     kit: *const u8,
     kit_len: usize,
@@ -443,7 +443,7 @@ pub unsafe extern "C" fn aven_crypto_restore_hardware(
 /// # Safety
 /// Live exclusive SQLite journal handle, readable ID, and empty buffer output.
 #[no_mangle]
-pub unsafe extern "C" fn aven_crypto_retry_read(
+pub unsafe extern "C" fn custos_retry_read(
     handle: *mut JournalHandle,
     epoch: *const u8,
     out: *mut Buffer,
@@ -474,7 +474,7 @@ pub unsafe extern "C" fn aven_crypto_retry_read(
 /// # Safety
 /// Follow the journal CAS contract; expected/replacement are bounded to 1024 bytes.
 #[no_mangle]
-pub unsafe extern "C" fn aven_crypto_retry_cas(
+pub unsafe extern "C" fn custos_retry_cas(
     handle: *mut JournalHandle,
     epoch: *const u8,
     expected: *const u8,

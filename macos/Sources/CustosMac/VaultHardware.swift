@@ -1,4 +1,4 @@
-import CAvenCrypto
+import CCustos
 import CryptoKit
 import Foundation
 import LocalAuthentication
@@ -6,7 +6,7 @@ import Security
 
 /// Secure Enclave-backed wrapping keys. The application supplies a
 /// factory for fresh, unevaluated LAContexts with localizedReason. The private-key operation
-/// prompts after the core reserves an attempt. Never pre-authenticate this route.
+/// prompts after Custos reserves an attempt. Never pre-authenticate this route.
 public final class MacHardwareKeyStore {
   let vault: UUID
   private let journal: OpaquePointer
@@ -29,8 +29,8 @@ public final class MacHardwareKeyStore {
     if context.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) { flags |= 4 }
     return flags
   }
-  public var callbacks: AvenHardwareCallbacks {
-    AvenHardwareCallbacks(abi_version: 1,
+  public var callbacks: CustosHardwareCallbacks {
+    CustosHardwareCallbacks(abi_version: 1,
       context: Unmanaged.passUnretained(self).toOpaque(),
       key: { raw, operation, protection, id, key in
         guard let raw, let id, let key else { return 10 }
@@ -56,9 +56,9 @@ public final class MacHardwareKeyStore {
         guard let raw, let epoch, let written else { return 10 }
         written.pointee = 0
         let owner = Unmanaged<MacHardwareKeyStore>.fromOpaque(raw).takeUnretainedValue()
-        var buffer = AvenBuffer(data: nil, len: 0)
-        let code = aven_crypto_retry_read(owner.journal, epoch, &buffer)
-        defer { aven_crypto_buffer_free(&buffer) }
+        var buffer = CustosBuffer(data: nil, len: 0)
+        let code = custos_retry_read(owner.journal, epoch, &buffer)
+        defer { custos_buffer_free(&buffer) }
         guard code == 0 else { return code }
         guard buffer.len <= capacity, let out, let bytes = buffer.data else { return 10 }
         out.update(from: bytes, count: buffer.len)
@@ -67,12 +67,12 @@ public final class MacHardwareKeyStore {
       }, retry_cas: { raw, epoch, old, oldLength, next, nextLength in
         guard let raw, let epoch else { return 10 }
         let owner = Unmanaged<MacHardwareKeyStore>.fromOpaque(raw).takeUnretainedValue()
-        return aven_crypto_retry_cas(owner.journal, epoch, old, oldLength, next, nextLength)
+        return custos_retry_cas(owner.journal, epoch, old, oldLength, next, nextLength)
       })
   }
   func authenticationContext(_ protection: UInt32) throws -> LAContext? {
     if protection == 1 { return nil }
-    guard let make = makeAuthenticationContext else { throw VaultCoreError(code: 5) }
+    guard let make = makeAuthenticationContext else { throw CustosError(code: 5) }
     guard let context = make() else { throw CancellationError() }
     context.interactionNotAllowed = false
     context.touchIDAuthenticationAllowableReuseDuration = 0
@@ -99,22 +99,22 @@ public final class MacHardwareKeyStore {
     ]
   }
   private func flags(_ protection: UInt32) throws -> SecAccessControlCreateFlags {
-    guard SecureEnclave.isAvailable else { throw VaultCoreError(code: 5) }
+    guard SecureEnclave.isAvailable else { throw CustosError(code: 5) }
     switch protection {
     case 1: return [.privateKeyUsage]
     case 2: return [.privateKeyUsage, .biometryCurrentSet]
     case 3: return [.privateKeyUsage, .userPresence]
-    default: throw VaultCoreError(code: 10)
+    default: throw CustosError(code: 10)
     }
   }
   private func info(_ slot: UUID, _ protection: UInt32) -> Data {
     Data("aven-crypto/macos/hardware/v1/\(vault.uuidString)/\(slot.uuidString)/\(protection)".utf8)
   }
   func store(_ slot: UUID, protection: UInt32, secret: Data) throws {
-    guard secret.count == 32 else { throw VaultCoreError(code: 10) }
+    guard secret.count == 32 else { throw CustosError(code: 10) }
     guard let access = SecAccessControlCreateWithFlags(nil,
       kSecAttrAccessibleWhenUnlockedThisDeviceOnly, try flags(protection), nil)
-    else { throw VaultCoreError(code: 5) }
+    else { throw CustosError(code: 5) }
     let authentication = try authenticationContext(protection)
     defer { authentication?.invalidate() }
     let device = try SecureEnclave.P256.KeyAgreement.PrivateKey(
@@ -124,7 +124,7 @@ public final class MacHardwareKeyStore {
     let key = shared.hkdfDerivedSymmetricKey(using: SHA256.self,
       salt: Data(), sharedInfo: info(slot, protection), outputByteCount: 32)
     let ciphertext = try AES.GCM.seal(secret, using: key, authenticating: info(slot, protection))
-    guard let combined = ciphertext.combined else { throw VaultCoreError(code: 5) }
+    guard let combined = ciphertext.combined else { throw CustosError(code: 5) }
     let sealed = Sealed(version: 1, slot: slot, protection: protection,
       privateKey: device.dataRepresentation, peer: ephemeral.publicKey.x963Representation,
       ciphertext: combined)
@@ -132,7 +132,7 @@ public final class MacHardwareKeyStore {
     item[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
     item[kSecValueData as String] = try JSONEncoder().encode(sealed)
     let status = SecItemAdd(item as CFDictionary, nil)
-    guard status == errSecSuccess else { throw VaultCoreError(code: hardwareCode(status)) }
+    guard status == errSecSuccess else { throw CustosError(code: hardwareCode(status)) }
   }
   func load(_ slot: UUID, protection: UInt32) throws -> Data {
     _ = try flags(protection)
@@ -142,11 +142,11 @@ public final class MacHardwareKeyStore {
     var result: CFTypeRef?
     let status = SecItemCopyMatching(query as CFDictionary, &result)
     guard status == errSecSuccess, let bytes = result as? Data, bytes.count <= 16384
-    else { throw VaultCoreError(code: hardwareCode(status)) }
+    else { throw CustosError(code: hardwareCode(status)) }
     let sealed = try JSONDecoder().decode(Sealed.self, from: bytes)
     guard sealed.version == 1, sealed.slot == slot, sealed.protection == protection,
       sealed.privateKey.count <= 4096, sealed.peer.count == 65, sealed.ciphertext.count == 60
-    else { throw VaultCoreError(code: 10) }
+    else { throw CustosError(code: 10) }
     // Mode changes may touch two protected keys. Each operation gets a fresh
     // context, so invalidating the first cannot strand enrollment of the second.
     let authentication = try authenticationContext(protection)
@@ -169,7 +169,7 @@ private func hardwareCode(_ status: OSStatus) -> UInt32 {
   }
 }
 func hardwareCallbackCode(_ error: Error) -> UInt32 {
-  if let core = error as? VaultCoreError { return core.code }
+  if let custos = error as? CustosError { return custos.code }
   if error is CancellationError { return 4 }
   let value = error as NSError
   if value.domain == LAError.errorDomain {

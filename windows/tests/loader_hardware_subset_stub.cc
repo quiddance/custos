@@ -2,62 +2,62 @@
 #include <cstdint>
 
 // Standalone opaque declarations avoid redeclaring SDK imports as DLL exports.
-struct AvenPrepared;
-struct AvenVault;
-struct AvenBuffer;
-struct AvenCallbacks;
-struct AvenJournal;
-constexpr uint32_t AVEN_UNAVAILABLE = 5;
+struct CustosPrepared;
+struct CustosVault;
+struct CustosBuffer;
+struct CustosCallbacks;
+struct CustosJournal;
+constexpr uint32_t CUSTOS_UNAVAILABLE = 5;
 
 // Compile only into the isolated loader fixture directory, never a product DLL.
 #define STUB(name, args)                                \
   extern "C" __declspec(dllexport) uint32_t name args { \
-    return AVEN_UNAVAILABLE;                            \
+    return CUSTOS_UNAVAILABLE;                            \
   }
-extern "C" __declspec(dllexport) uint32_t aven_crypto_abi_version() {
+extern "C" __declspec(dllexport) uint32_t custos_abi_version() {
   return 1;
 }
-extern "C" __declspec(dllexport) uint32_t aven_crypto_has_sqlite() {
+extern "C" __declspec(dllexport) uint32_t custos_has_sqlite() {
   return 1;
 }
-STUB(aven_crypto_prepare_for_id,
+STUB(custos_prepare_for_id,
      (const uint8_t*,
       uint32_t,
       const uint8_t*,
       size_t,
-      const AvenCallbacks*,
-      AvenPrepared**))
-STUB(aven_crypto_validate_application_secret, (const uint8_t*, size_t))
-STUB(aven_crypto_prepared_export, (AvenPrepared*, AvenBuffer*, AvenBuffer*))
-STUB(aven_crypto_create,
-     (AvenPrepared*, const uint8_t*, size_t, const AvenCallbacks*, AvenVault**))
-STUB(aven_crypto_load, (const uint8_t*, const AvenCallbacks*, AvenVault**))
-STUB(aven_crypto_restore,
+      const CustosCallbacks*,
+      CustosPrepared**))
+STUB(custos_validate_application_secret, (const uint8_t*, size_t))
+STUB(custos_prepared_export, (CustosPrepared*, CustosBuffer*, CustosBuffer*))
+STUB(custos_create,
+     (CustosPrepared*, const uint8_t*, size_t, const CustosCallbacks*, CustosVault**))
+STUB(custos_load, (const uint8_t*, const CustosCallbacks*, CustosVault**))
+STUB(custos_restore,
      (const uint8_t*,
       const uint8_t*,
       size_t,
       const uint8_t*,
       size_t,
-      const AvenCallbacks*,
-      AvenVault**))
-STUB(aven_crypto_command,
-     (AvenVault*,
+      const CustosCallbacks*,
+      CustosVault**))
+STUB(custos_command,
+     (CustosVault*,
       uint32_t,
       const uint8_t*,
       size_t,
       const uint8_t*,
       size_t,
-      AvenBuffer*))
-STUB(aven_crypto_status, (const AvenVault*))
-STUB(aven_crypto_authentication_policy, (const AvenVault*))
-STUB(aven_crypto_uses_hardware_authentication, (const AvenVault*))
-STUB(aven_crypto_journal_open, (const uint8_t*, size_t, AvenJournal**))
-STUB(aven_crypto_journal_read, (AvenJournal*, uint32_t, AvenBuffer*))
-STUB(aven_crypto_journal_cas,
-     (AvenJournal*, const uint8_t*, size_t, const uint8_t*, size_t))
-extern "C" __declspec(dllexport) void aven_crypto_prepared_free(AvenPrepared*) {
+      CustosBuffer*))
+STUB(custos_status, (const CustosVault*))
+STUB(custos_authentication_policy, (const CustosVault*))
+STUB(custos_uses_hardware_authentication, (const CustosVault*))
+STUB(custos_journal_open, (const uint8_t*, size_t, CustosJournal**))
+STUB(custos_journal_read, (CustosJournal*, uint32_t, CustosBuffer*))
+STUB(custos_journal_cas,
+     (CustosJournal*, const uint8_t*, size_t, const uint8_t*, size_t))
+extern "C" __declspec(dllexport) void custos_prepared_free(CustosPrepared*) {
 }
-extern "C" __declspec(dllexport) void aven_crypto_vault_free(AvenVault*) {}
-extern "C" __declspec(dllexport) void aven_crypto_buffer_free(AvenBuffer*) {}
-extern "C" __declspec(dllexport) void aven_crypto_journal_free(AvenJournal*) {}
+extern "C" __declspec(dllexport) void custos_vault_free(CustosVault*) {}
+extern "C" __declspec(dllexport) void custos_buffer_free(CustosBuffer*) {}
+extern "C" __declspec(dllexport) void custos_journal_free(CustosJournal*) {}
 #undef STUB

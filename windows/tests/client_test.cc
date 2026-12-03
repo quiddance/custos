@@ -1,4 +1,4 @@
-#include "aven_crypto_windows_client.h"
+#include "custos_windows_client.h"
 
 #include <algorithm>
 #include <cassert>
@@ -14,7 +14,7 @@
 #error The binding fixture requires active assertions.
 #endif
 
-using namespace aven::crypto::windows;
+using namespace custos::windows;
 namespace {
 struct Fixture {
   std::array<uint8_t, 32> key{};
@@ -22,7 +22,7 @@ struct Fixture {
   bool busy = false, fail_open = false;
   int creates = 0, opens = 0, recoveries = 0, releases = 0;
   Client* reenter = nullptr;
-  uint32_t reentry_result = AVEN_OK;
+  uint32_t reentry_result = CUSTOS_OK;
   static uint32_t Call(void* context,
                        uint32_t operation,
                        const uint8_t*,
@@ -36,41 +36,41 @@ struct Fixture {
     auto& f = *static_cast<Fixture*>(context);
     *written = 0;
     switch (operation) {
-      case AVEN_BACKEND_ACQUIRE:
+      case CUSTOS_BACKEND_ACQUIRE:
         if (f.acquired)
-          return AVEN_BUSY;
+          return CUSTOS_BUSY;
         f.acquired = true;
-        return AVEN_OK;
-      case AVEN_BACKEND_RELEASE:
+        return CUSTOS_OK;
+      case CUSTOS_BACKEND_RELEASE:
         f.acquired = false;
         ++f.releases;
-        return AVEN_OK;
-      case AVEN_BACKEND_CREATE:
+        return CUSTOS_OK;
+      case CUSTOS_BACKEND_CREATE:
         if (f.created || key_len != f.key.size())
-          return AVEN_IDENTITY_ERROR;
+          return CUSTOS_IDENTITY_ERROR;
         std::copy_n(key, f.key.size(), f.key.begin());
         f.created = true;
         ++f.creates;
-        return AVEN_OK;
-      case AVEN_BACKEND_OPEN:
-      case AVEN_BACKEND_RECOVER:
+        return CUSTOS_OK;
+      case CUSTOS_BACKEND_OPEN:
+      case CUSTOS_BACKEND_RECOVER:
         if (!f.created || key_len != f.key.size() ||
             std::memcmp(key, f.key.data(), f.key.size()))
-          return AVEN_IDENTITY_ERROR;
-        if (operation == AVEN_BACKEND_RECOVER) {
+          return CUSTOS_IDENTITY_ERROR;
+        if (operation == CUSTOS_BACKEND_RECOVER) {
           ++f.recoveries;
           f.mounted = false;
-          return AVEN_OK;
+          return CUSTOS_OK;
         }
         ++f.opens;
         f.mounted = true;
         if (f.reenter) {
           Buffer ignored;
           f.reentry_result =
-              f.reenter->Command(AVEN_BEGIN_LOCK, {}, {}, ignored);
+              f.reenter->Command(CUSTOS_BEGIN_LOCK, {}, {}, ignored);
         }
         if (f.fail_open)
-          return AVEN_ADAPTER_ERROR;
+          return CUSTOS_ADAPTER_ERROR;
         {
 #if defined(_WIN32)
           constexpr char path[] = "C:\\fixture-only\\verified";
@@ -78,18 +78,18 @@ struct Fixture {
           constexpr char path[] = "/fixture-only/verified";
 #endif
           if (capacity < sizeof(path) - 1)
-            return AVEN_INVALID;
+            return CUSTOS_INVALID;
           std::memcpy(out, path, sizeof(path) - 1);
           *written = sizeof(path) - 1;
         }
-        return AVEN_OK;
-      case AVEN_BACKEND_SEAL:
+        return CUSTOS_OK;
+      case CUSTOS_BACKEND_SEAL:
         if (f.busy)
-          return AVEN_BUSY;
+          return CUSTOS_BUSY;
         f.mounted = false;
-        return AVEN_OK;
+        return CUSTOS_OK;
       default:
-        return AVEN_UNAVAILABLE;
+        return CUSTOS_UNAVAILABLE;
     }
   }
 };
@@ -109,22 +109,22 @@ int main(int argc, char** argv) {
   assert(id == expected);
   assert(!ParseVaultId("00112233-4455-6677-8899-aabbccddeefg", id) &&
          id == expected);
-  assert(Client::Available() == AVEN_OK);
-  assert(Client::ValidateSecret("123456") == AVEN_OK);
-  assert(Client::ValidateSecret("12345") == AVEN_PASSWORD_POLICY);
+  assert(Client::Available() == CUSTOS_OK);
+  assert(Client::ValidateSecret("123456") == CUSTOS_OK);
+  assert(Client::ValidateSecret("12345") == CUSTOS_PASSWORD_POLICY);
   const std::string exact = "caf\xc3\xa9-private9";
   const std::string decomposed = "cafe\xcc\x81-private9";
   Fixture fixture;
   {
     Client client({&fixture, &Fixture::Call, nullptr});
-    assert(client.Prepare(id, 1, exact) == AVEN_OK);
+    assert(client.Prepare(id, 1, exact) == CUSTOS_OK);
     Buffer kit, exported_id, out;
-    assert(client.ExportPrepared(kit, exported_id) == AVEN_OK);
+    assert(client.ExportPrepared(kit, exported_id) == CUSTOS_OK);
     assert(kit.bytes().size() == 90 && exported_id.bytes().size() == 16);
     assert(std::equal(exported_id.bytes().begin(), exported_id.bytes().end(),
                       id.begin()));
-    assert(client.OpenJournal(journal) == AVEN_OK);
-    assert(client.Create({}) != AVEN_OK && fixture.creates == 0);
+    assert(client.OpenJournal(journal) == CUSTOS_OK);
+    assert(client.Create({}) != CUSTOS_OK && fixture.creates == 0);
     const auto kit_file = root / "synthetic-recovery-kit";
     {
       std::ofstream saved(kit_file, std::ios::binary | std::ios::out);
@@ -137,73 +137,73 @@ int main(int argc, char** argv) {
     std::ifstream saved(kit_file, std::ios::binary);
     std::vector<uint8_t> readback((std::istreambuf_iterator<char>(saved)), {});
     assert(!saved.bad() && readback.size() == 90);
-    assert(client.Create(readback) == AVEN_OK && fixture.creates == 1);
+    assert(client.Create(readback) == CUSTOS_OK && fixture.creates == 1);
     std::fill(readback.begin(), readback.end(), uint8_t{0});
-    assert(client.status() == AVEN_LOCKED && !fixture.mounted);
-    assert(client.Command(AVEN_UNLOCK, "wrong-secret9", {}, out) ==
-           AVEN_AUTHENTICATION);
-    assert(client.Command(AVEN_UNLOCK, decomposed, {}, out) ==
-           AVEN_AUTHENTICATION);
+    assert(client.status() == CUSTOS_LOCKED && !fixture.mounted);
+    assert(client.Command(CUSTOS_UNLOCK, "wrong-secret9", {}, out) ==
+           CUSTOS_AUTHENTICATION);
+    assert(client.Command(CUSTOS_UNLOCK, decomposed, {}, out) ==
+           CUSTOS_AUTHENTICATION);
     assert(fixture.opens == 0 && out.bytes().empty());
     fixture.reenter = &client;
-    assert(client.Command(AVEN_UNLOCK, exact, {}, out) == AVEN_OK);
+    assert(client.Command(CUSTOS_UNLOCK, exact, {}, out) == CUSTOS_OK);
     fixture.reenter = nullptr;
-    assert(fixture.reentry_result == AVEN_BUSY);
-    assert(client.status() == AVEN_UNLOCKED && !out.bytes().empty());
+    assert(fixture.reentry_result == CUSTOS_BUSY);
+    assert(client.status() == CUSTOS_UNLOCKED && !out.bytes().empty());
     const auto journal_before_auth = [&] {
       std::ifstream file(journal, std::ios::binary);
       return std::string(std::istreambuf_iterator<char>(file), {});
     }();
     const int opens_before_auth = fixture.opens;
-    assert(client.Command(AVEN_AUTHENTICATE, "wrong-secret9", {}, out) ==
-           AVEN_AUTHENTICATION);
-    assert(client.status() == AVEN_UNLOCKED && fixture.mounted &&
+    assert(client.Command(CUSTOS_AUTHENTICATE, "wrong-secret9", {}, out) ==
+           CUSTOS_AUTHENTICATION);
+    assert(client.status() == CUSTOS_UNLOCKED && fixture.mounted &&
            out.bytes().empty());
-    assert(client.Command(AVEN_AUTHENTICATE, exact, {}, out) == AVEN_OK);
-    assert(client.status() == AVEN_UNLOCKED && fixture.mounted &&
+    assert(client.Command(CUSTOS_AUTHENTICATE, exact, {}, out) == CUSTOS_OK);
+    assert(client.status() == CUSTOS_UNLOCKED && fixture.mounted &&
            fixture.opens == opens_before_auth && out.bytes().empty());
     std::ifstream after_auth(journal, std::ios::binary);
     assert(std::string(std::istreambuf_iterator<char>(after_auth), {}) ==
            journal_before_auth);
-    uint32_t foreign_thread = AVEN_OK;
+    uint32_t foreign_thread = CUSTOS_OK;
     std::thread other([&] {
       Buffer ignored;
-      foreign_thread = client.Command(AVEN_BEGIN_LOCK, {}, {}, ignored);
+      foreign_thread = client.Command(CUSTOS_BEGIN_LOCK, {}, {}, ignored);
     });
     other.join();
-    assert(foreign_thread == AVEN_STATE_ERROR);
-    assert(client.Command(AVEN_BEGIN_LOCK, {}, {}, out) == AVEN_OK);
-    assert(client.status() == AVEN_SEALING && fixture.mounted);
+    assert(foreign_thread == CUSTOS_STATE_ERROR);
+    assert(client.Command(CUSTOS_BEGIN_LOCK, {}, {}, out) == CUSTOS_OK);
+    assert(client.status() == CUSTOS_SEALING && fixture.mounted);
     fixture.busy = true;
-    assert(client.Command(AVEN_FINISH_LOCK, {}, {}, out) == AVEN_BUSY);
-    assert(client.status() == AVEN_SEALING);
+    assert(client.Command(CUSTOS_FINISH_LOCK, {}, {}, out) == CUSTOS_BUSY);
+    assert(client.status() == CUSTOS_SEALING);
     fixture.busy = false;
-    assert(client.Command(AVEN_FINISH_LOCK, {}, {}, out) == AVEN_OK);
-    assert(client.status() == AVEN_LOCKED && !fixture.mounted);
+    assert(client.Command(CUSTOS_FINISH_LOCK, {}, {}, out) == CUSTOS_OK);
+    assert(client.status() == CUSTOS_LOCKED && !fixture.mounted);
   }
   assert(fixture.releases == 1 && std::filesystem::exists(journal));
   {
     Client client({&fixture, &Fixture::Call, nullptr});
     Buffer out;
-    assert(client.OpenJournal(journal) == AVEN_OK);
-    assert(client.Load(id) == AVEN_OK &&
-           client.status() == AVEN_RECOVERY_REQUIRED);
-    assert(client.Command(AVEN_UNLOCK, exact, {}, out) == AVEN_STATE_ERROR);
+    assert(client.OpenJournal(journal) == CUSTOS_OK);
+    assert(client.Load(id) == CUSTOS_OK &&
+           client.status() == CUSTOS_RECOVERY_REQUIRED);
+    assert(client.Command(CUSTOS_UNLOCK, exact, {}, out) == CUSTOS_STATE_ERROR);
     const int before = fixture.recoveries;
-    assert(client.Command(AVEN_RECOVER, "wrong-secret9", {}, out) ==
-           AVEN_AUTHENTICATION);
+    assert(client.Command(CUSTOS_RECOVER, "wrong-secret9", {}, out) ==
+           CUSTOS_AUTHENTICATION);
     assert(fixture.recoveries == before);
-    assert(client.Command(AVEN_RECOVER, exact, {}, out) == AVEN_OK);
+    assert(client.Command(CUSTOS_RECOVER, exact, {}, out) == CUSTOS_OK);
     fixture.fail_open = true;
-    assert(client.Command(AVEN_UNLOCK, exact, {}, out) == AVEN_ADAPTER_ERROR);
-    assert(client.status() == AVEN_RECOVERY_REQUIRED && fixture.mounted &&
+    assert(client.Command(CUSTOS_UNLOCK, exact, {}, out) == CUSTOS_ADAPTER_ERROR);
+    assert(client.status() == CUSTOS_RECOVERY_REQUIRED && fixture.mounted &&
            out.bytes().empty());
     assert(std::filesystem::exists(journal));
     fixture.fail_open = false;
-    assert(client.Command(AVEN_RECOVER, exact, {}, out) == AVEN_OK);
-    assert(client.Command(AVEN_UNLOCK, exact, {}, out) == AVEN_OK);
-    assert(client.Command(AVEN_BEGIN_LOCK, {}, {}, out) == AVEN_OK);
-    assert(client.Command(AVEN_FINISH_LOCK, {}, {}, out) == AVEN_OK);
+    assert(client.Command(CUSTOS_RECOVER, exact, {}, out) == CUSTOS_OK);
+    assert(client.Command(CUSTOS_UNLOCK, exact, {}, out) == CUSTOS_OK);
+    assert(client.Command(CUSTOS_BEGIN_LOCK, {}, {}, out) == CUSTOS_OK);
+    assert(client.Command(CUSTOS_FINISH_LOCK, {}, {}, out) == CUSTOS_OK);
   }
   assert(fixture.releases == 2 && !fixture.mounted);
   return 0;

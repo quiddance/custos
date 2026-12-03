@@ -1,6 +1,6 @@
 #![cfg(feature = "sqlite")]
 mod support;
-use aven_crypto::*;
+use custos::*;
 use support::*;
 
 #[test]

@@ -1,7 +1,7 @@
 # Windows adapter
 
-This adapter uses the shared Rust coordinator through `include/aven_crypto.h`.
-Bundle the matching `aven_crypto.dll`, adapter sources, and applicable notices
+This adapter uses the shared Rust coordinator through `include/custos.h`.
+Bundle the matching `custos.dll`, adapter sources, and applicable notices
 with the application. The adapter uses standard C++ and Windows APIs and has
 no dependency on an application UI framework. A broken or missing DLL is reported as
 unavailable before opening a journal or preparing a key. The dynamic loader
@@ -10,24 +10,24 @@ required export set.
 
 ## Getting started
 
-Build the Rust core with SQLite enabled for the host's MSVC target. Compile the C++20 adapter sources with the matching Windows SDK and architecture, then package `aven_crypto.dll` beside the executable. The native loader requires ABI 1, SQLite support, and every export used by the binding.
+Build the Rust library with SQLite enabled for the host's MSVC target. Compile the C++20 adapter sources with the matching Windows SDK and architecture, then package `custos.dll` beside the executable. The native loader requires ABI 1, SQLite support, and every export used by the binding.
 
 Provide cppcryptfs and the Dokany driver, including their license notices. The adapter's recorded provider baseline is cppcryptfs 1.4.5.2 with Dokany 2.3.1.1000. Verify the driver installation as part of application setup.
 
 For device-bound password access, create `Storage` and `HardwareKeys`, then pass their callbacks to `Client`. Call `OpenHardwareJournal` before preparing credentials. Save and read back the recovery kit before `Create`. The [hardware integration sequence](#hardware-authentication) covers ownership and calls in detail.
 
-Windows Hello is not currently a supported unlock option. A configured Hello PIN does not establish that the conditional provider route can meet Crypto's key-release policy. Offer TPM-bound password access and recovery through the kit; do not replace unavailable hardware with a portable password route automatically.
+Windows Hello is not currently a supported unlock option. A configured Hello PIN does not establish that the conditional provider route can meet Custos's key-release policy. Offer TPM-bound password access and recovery through the kit; do not replace unavailable hardware with a portable password route automatically.
 
 ## Ownership and integration
 
-`aven_crypto_windows_client.h/.cc` owns the C ABI handles, returned buffers and
+`custos_windows_client.h/.cc` owns the C ABI handles, returned buffers and
 SQLite journal. Construct, use and destroy each Client on one serialized worker.
 Callbacks cannot reenter it. Load requires explicit recovery before unlock;
 destruction is not a successful lock. Keep callback context alive until Client
 and its journal have closed. The successful loader module has process lifetime,
 so SDK allocations never outlive their allocator.
 
-`aven_crypto_windows_storage.h/.cc` implements native callback operations using
+`custos_windows_storage.h/.cc` implements native callback operations using
 the existing cppcryptfs/Dokany provider and private filesystem helpers. Pass
 already-admitted absolute control/data/alias paths and the verified provider
 binary identities. Data is confined to `control\data`; the SDK journal,
@@ -124,7 +124,7 @@ This repository does not redistribute the cppcryptfs filesystem implementation o
 
 ## Hardware authentication
 
-`aven_crypto_windows_hardware.h/.cc` supplies a key-only `HardwareKeys` callback
+`custos_windows_hardware.h/.cc` supplies a key-only `HardwareKeys` callback
 bridge. Construct it with the vault ID and optional owner HWND, and pass
 `hardware.callbacks()` to `Client(storage.callbacks(), hardware.callbacks())`.
 Keep Storage and HardwareKeys alive until Client has closed its vault and private

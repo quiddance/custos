@@ -2,7 +2,7 @@ import Darwin
 import Foundation
 import XCTest
 
-@testable import AvenCryptoMac
+@testable import CustosMac
 
 final class MacVaultTests: XCTestCase {
   func testNormalCompletionRemainsReadableAfterTheGuardianHasExited() throws {
@@ -128,7 +128,7 @@ final class MacVaultTests: XCTestCase {
     XCTAssertFalse(APFSVolume.hasNormalCompletion(["phase": "sealed"]))
   }
 
-  func testApplicationSecretValidationUsesTheSharedCore() {
+  func testApplicationSecretValidationUsesCustos() {
     for value in ["123456", "123456789012", "test secret 🔐"] {
       XCTAssertTrue(MacVault.acceptsSecret(value))
     }
@@ -196,7 +196,7 @@ final class MacVaultTests: XCTestCase {
         try await sdk.create(savedRecovery: Data())
         XCTFail("A missing kit cannot create storage")
       } catch {}
-    } catch let error as VaultCoreError {
+    } catch let error as CustosError {
       // Unsigned XCTest has no hardware-key entitlement; it must never create a portable fallback.
       XCTAssertEqual(error.code, 5)
     }
@@ -274,7 +274,7 @@ final class MacVaultTests: XCTestCase {
   }
   private func fixture() throws -> URL {
     let root = FileManager.default.temporaryDirectory.appendingPathComponent(
-      "aven-crypto-test-" + UUID().uuidString)
+      "custos-test-" + UUID().uuidString)
     try FileManager.default.createDirectory(
       at: root, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
     return root

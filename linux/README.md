@@ -1,10 +1,10 @@
 # Linux adapter
 
-Crypto on Linux combines gocryptfs storage, a TPM-bound application password, and the shared vault lifecycle. The filesystem owner manages the mount; the credential adapter protects its wrapping secret. It uses the open-source TPM2-TSS ESAPI and the kernel resource-manager device `/dev/tpmrm0`. Device-bound password mode is supported. Biometric and OS-presence modes return unavailable; a Secret Service or fingerprint-service response is not substituted for a TPM key policy.
+Custos on Linux combines gocryptfs storage, a TPM-bound application password, and the shared vault lifecycle. The filesystem owner manages the mount; the credential adapter protects its wrapping secret. It uses the open-source TPM2-TSS ESAPI and the kernel resource-manager device `/dev/tpmrm0`. Device-bound password mode is supported. Biometric and OS-presence modes return unavailable; a Secret Service or fingerprint-service response is not substituted for a TPM key policy.
 
 Build the C11 source with the SDK header and link `tss2-esys`, `tss2-mu`, `tss2-tctildr` and the matching Rust SDK. `pkg-config --cflags --libs tss2-esys tss2-mu tss2-tctildr` supplies native flags. No TPM libraries are added to the portable Rust dependency graph.
 
-Open an admitted, current-UID-owned mode-0700 directory outside the encrypted mount. Pass its held descriptor and a borrowed SDK SQLite journal to `aven_linux_tpm_open`. It duplicates the descriptor. Keep the object/journal alive and serialize calls under the vault's native lease. `aven_linux_tpm_callbacks` supplies hardware and retry callbacks; close with `aven_linux_tpm_close` only after those callbacks are no longer in use.
+Open an admitted, current-UID-owned mode-0700 directory outside the encrypted mount. Pass its held descriptor and a borrowed SDK SQLite journal to `custos_linux_tpm_open`. It duplicates the descriptor. Keep the object/journal alive and serialize calls under the vault's native lease. `custos_linux_tpm_callbacks` supplies hardware and retry callbacks; close with `custos_linux_tpm_close` only after those callbacks are no longer in use.
 
 Key files use random slot IDs, exclusive creation, mode 0600, no-follow handles, file/parent flushes, and a bounded versioned format. Files with extra links, wrong ownership/mode, damaged identity or unknown contents are refused. Failed creation leaves evidence; no enrollment reuses its ID.
 
@@ -14,8 +14,8 @@ Back up the native directory with the encrypted files and SDK metadata. The blob
 
 ## Linux filesystem owner
 
-`aven_crypto_linux_owner.cc` is the serialized ABI 1 owner for a local encrypted
-filesystem. It links the Rust core and this TPM adapter. `build.py OUTPUT
+`custos_linux_owner.cc` is the serialized ABI 1 owner for a local encrypted
+filesystem. It links the Rust library and this TPM adapter. `build.py OUTPUT
 --arch arm64|x64` builds a stripped matching executable and an input/hash receipt;
 use the corresponding Rust target, C/C++ compiler and pkg-config sysroot for a
 cross build. The adjacent gocryptfs 2.6.1 executable is a separately supplied,

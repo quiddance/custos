@@ -1,11 +1,11 @@
-#include "aven_crypto_windows_storage.h"
+#include "custos_windows_storage.h"
 
 #include <charconv>
 #include <cstring>
 #include <limits>
 #include <memory>
 
-namespace aven::crypto::windows {
+namespace custos::windows {
 namespace {
 namespace vf = aven::windows::vault_files;
 namespace sv = aven::windows::space_vault;
@@ -108,34 +108,34 @@ uint32_t Storage::Admit(void* context,
   auto& self = *static_cast<Storage*>(context);
   if (!id || !owner ||
       !std::equal(self.config_.vault.begin(), self.config_.vault.end(), id))
-    return AVEN_IDENTITY_ERROR;
+    return CUSTOS_IDENTITY_ERROR;
   const auto token = reinterpret_cast<uintptr_t>(owner);
   if (adopt) {
     if (!self.lease_ || self.released_ || self.preparation_owner_ != token)
-      return AVEN_BUSY;
+      return CUSTOS_BUSY;
     self.preparation_owner_ = 0;
-    return AVEN_OK;
+    return CUSTOS_OK;
   }
   if (self.preparation_owner_)
-    return AVEN_BUSY;
+    return CUSTOS_BUSY;
   const auto result = self.Acquire();
-  if (result == AVEN_OK)
+  if (result == CUSTOS_OK)
     self.preparation_owner_ = token;
   return result;
 }
 uint32_t Storage::Acquire() {
   if (lease_) {
     if (!released_)
-      return AVEN_BUSY;
+      return CUSTOS_BUSY;
     released_ = false;
-    return AVEN_OK;
+    return CUSTOS_OK;
   }
   if (!PrivateDirectory(config_.control) ||
       config_.data != vf::Join(config_.control, L"data"))
-    return AVEN_IDENTITY_ERROR;
+    return CUSTOS_IDENTITY_ERROR;
   vf::PrivateSecurity security;
   if (!security.attributes())
-    return AVEN_ADAPTER_ERROR;
+    return CUSTOS_ADAPTER_ERROR;
   lease_ = sv::Handle(CreateFileW(
       sv::IoPath(vf::Join(config_.control, L"lease")).c_str(),
       GENERIC_READ | GENERIC_WRITE | READ_CONTROL, 0, security.attributes(),
@@ -144,13 +144,13 @@ uint32_t Storage::Acquire() {
   if (!lease_ || !vf::Ordinary(lease_.get(), false) ||
       !vf::PrivateACL(lease_.get())) {
     lease_.reset();
-    return AVEN_BUSY;
+    return CUSTOS_BUSY;
   }
   if (!ReadState() && !Absent(vf::Join(config_.control, L"native-state"))) {
     lease_.reset();
-    return AVEN_IDENTITY_ERROR;
+    return CUSTOS_IDENTITY_ERROR;
   }
-  return AVEN_OK;
+  return CUSTOS_OK;
 }
 bool Storage::ReadState() {
   const auto path = vf::Join(config_.control, L"native-state");
@@ -250,25 +250,25 @@ uint32_t Storage::Create(std::span<const uint8_t, 32> key,
   if (have_state_) {
     if (!std::equal(operation.begin(), operation.end(),
                     state_.operation.begin()))
-      return AVEN_CONFLICT;
+      return CUSTOS_CONFLICT;
     if (state_.phase == 2)
       return Recover(key, operation);
     if ((state_.phase != 1 && state_.phase != 4) || !CheckRoots())
-      return AVEN_IDENTITY_ERROR;
+      return CUSTOS_IDENTITY_ERROR;
     const bool same_owner = provider_ && provider_->Ready() &&
                             provider_->pid() == state_.owner &&
                             provider_->birth() == state_.birth;
     if (!same_owner && state_.owner &&
         !vf::RecordedOwnerStopped(state_.owner, state_.birth))
-      return AVEN_BUSY;
+      return CUSTOS_BUSY;
     if (!same_owner && !state_.nt.empty()) {
       // Preserve the old owner/target until its exact withdrawn alias has been
       // reconciled. This is Creating replay, never a normal-unmount receipt.
       if (state_.phase != 4 || !state_.owner || !state_.birth)
-        return AVEN_IDENTITY_ERROR;
+        return CUSTOS_IDENTITY_ERROR;
       const auto volume = sv::VirtualRoot(state_.nt);
       if (!volume)
-        return AVEN_IDENTITY_ERROR;
+        return CUSTOS_IDENTITY_ERROR;
       sv::Handle live(CreateFileW(
           volume->c_str(), FILE_READ_ATTRIBUTES,
           FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
@@ -278,7 +278,7 @@ uint32_t Storage::Create(std::span<const uint8_t, 32> key,
           (error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND &&
            error != ERROR_NO_SUCH_DEVICE &&
            error != ERROR_DEVICE_NOT_CONNECTED))
-        return AVEN_BUSY;
+        return CUSTOS_BUSY;
       // Same held no-follow mechanism as Provider::RetireCrashedAlias. Deny
       // writers/rename while matching the whole target and clearing only tag.
       auto alias =
@@ -290,7 +290,7 @@ uint32_t Storage::Create(std::span<const uint8_t, 32> key,
       if (!alias || !GetFileInformationByHandle(alias.get(), &actual) ||
           vf::FileIdentity(alias.get()) != state_.alias ||
           !vf::PrivateACL(alias.get()))
-        return AVEN_IDENTITY_ERROR;
+        return CUSTOS_IDENTITY_ERROR;
       if (actual.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) {
         const auto target = sv::MountTarget(alias.get());
         const auto expected =
@@ -301,27 +301,27 @@ uint32_t Storage::Create(std::span<const uint8_t, 32> key,
                 target->data(), static_cast<int>(target->size()),
                 expected.data(), static_cast<int>(expected.size()),
                 TRUE) != CSTR_EQUAL)
-          return AVEN_IDENTITY_ERROR;
+          return CUSTOS_IDENTITY_ERROR;
       }
       vf::PrivateSecurity security;
       if (!security.Apply(alias.get(), true))
-        return AVEN_ADAPTER_ERROR;
+        return CUSTOS_ADAPTER_ERROR;
       if (actual.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) {
         std::array<DWORD, 2> tag{IO_REPARSE_TAG_MOUNT_POINT, 0};
         DWORD count = 0;
         if (!DeviceIoControl(alias.get(), FSCTL_DELETE_REPARSE_POINT,
                              tag.data(), static_cast<DWORD>(sizeof(tag)),
                              nullptr, 0, &count, nullptr))
-          return AVEN_ADAPTER_ERROR;
+          return CUSTOS_ADAPTER_ERROR;
       }
       if (!vf::Ordinary(alias.get(), true) ||
           vf::FileIdentity(alias.get()) != state_.alias ||
           !vf::PrivateACL(alias.get()) || !vf::Empty(config_.alias))
-        return AVEN_IDENTITY_ERROR;
+        return CUSTOS_IDENTITY_ERROR;
     }
     state_.phase = 4;
     if (!WriteState() || !StartOwner())
-      return AVEN_ADAPTER_ERROR;
+      return CUSTOS_ADAPTER_ERROR;
     if (!mounted_ && owns_mount()) {
       auto verified = provider_->Inspect(config_.alias);
       if (verified && verified->nt_path == state_.nt)
@@ -332,18 +332,18 @@ uint32_t Storage::Create(std::span<const uint8_t, 32> key,
       // configuration/ciphertext is opened with the SDK key, never overwritten.
       const auto cipher = vf::Join(config_.data, L"cipher");
       if (vf::Empty(cipher) && !provider_->Initialize(cipher, key))
-        return AVEN_ADAPTER_ERROR;
+        return CUSTOS_ADAPTER_ERROR;
       const auto opened = Open(key, operation);
-      if (opened != AVEN_OK)
+      if (opened != CUSTOS_OK)
         return opened;
     }
-    return VerifyIdentity(true) ? AVEN_OK : AVEN_ADAPTER_ERROR;
+    return VerifyIdentity(true) ? CUSTOS_OK : CUSTOS_ADAPTER_ERROR;
   }
   if (!Absent(config_.data) || !Absent(config_.alias) ||
       !vf::Directory(config_.data) ||
       !vf::Directory(vf::Join(config_.data, L"cipher")) ||
       !vf::Directory(config_.alias))
-    return AVEN_IDENTITY_ERROR;
+    return CUSTOS_IDENTITY_ERROR;
   auto data = vf::OpenNode(config_.data, FILE_READ_ATTRIBUTES);
   auto cipher =
       vf::OpenNode(vf::Join(config_.data, L"cipher"), FILE_READ_ATTRIBUTES);
@@ -354,7 +354,7 @@ uint32_t Storage::Create(std::span<const uint8_t, 32> key,
   const auto cipher_id = cipher ? vf::FileIdentity(cipher.get()) : std::nullopt;
   vf::PrivateSecurity security;
   if (!data_id || !cipher_id || !alias_id || !security.Apply(alias.get(), true))
-    return AVEN_ADAPTER_ERROR;
+    return CUSTOS_ADAPTER_ERROR;
   state_.data = *data_id;
   state_.cipher = *cipher_id;
   state_.alias = *alias_id;
@@ -364,24 +364,24 @@ uint32_t Storage::Create(std::span<const uint8_t, 32> key,
   cipher.reset();
   alias.reset();
   if (!WriteState() || !WriteAttempt(config_, {}))
-    return AVEN_ADAPTER_ERROR;
+    return CUSTOS_ADAPTER_ERROR;
   state_.phase = 4;
   if (!WriteState() || !StartOwner() ||
       !provider_->Initialize(vf::Join(config_.data, L"cipher"), key))
-    return AVEN_ADAPTER_ERROR;
+    return CUSTOS_ADAPTER_ERROR;
   const auto opened = Open(key, operation);
-  return opened == AVEN_OK && VerifyIdentity(true) ? AVEN_OK
-                                                   : AVEN_ADAPTER_ERROR;
+  return opened == CUSTOS_OK && VerifyIdentity(true) ? CUSTOS_OK
+                                                   : CUSTOS_ADAPTER_ERROR;
 }
 uint32_t Storage::Open(std::span<const uint8_t, 32> key,
                        std::span<const uint8_t, 16> operation) {
   if (!CheckRoots() || !vf::Empty(config_.alias) || !StartOwner())
-    return AVEN_IDENTITY_ERROR;
+    return CUSTOS_IDENTITY_ERROR;
   std::copy(operation.begin(), operation.end(), state_.operation.begin());
   auto root =
       provider_->Mount(vf::Join(config_.data, L"cipher"), config_.alias, key);
   if (!root || !vf::PrivateACL(root->directory.get()))
-    return AVEN_ADAPTER_ERROR;
+    return CUSTOS_ADAPTER_ERROR;
   mounted_ = std::move(root);
   state_.nt = mounted_->nt_path;
   auto alias = vf::OpenNode(
@@ -390,8 +390,8 @@ uint32_t Storage::Open(std::span<const uint8_t, 32> key,
   vf::PrivateSecurity security;
   if (!alias || vf::FileIdentity(alias.get()) != state_.alias ||
       !security.Apply(alias.get(), true) || !WriteState())
-    return AVEN_ADAPTER_ERROR;
-  return AVEN_OK;
+    return CUSTOS_ADAPTER_ERROR;
+  return CUSTOS_OK;
 }
 bool Storage::VerifyIdentity(bool create) {
   if (!mounted_)
@@ -445,23 +445,23 @@ uint32_t Storage::Seal(std::span<const uint8_t, 16> operation) {
   mounted_.reset();
   if (owns_mount() && (!provider_->Unmount(config_.alias) ||
                        !provider_->last_unmount().command_accepted))
-    return AVEN_BUSY;
+    return CUSTOS_BUSY;
   if (provider_) {
     if (!provider_->StopWhenUnmounted())
-      return AVEN_BUSY;
+      return CUSTOS_BUSY;
     DWORD code = STILL_ACTIVE;
     if (!GetExitCodeProcess(provider_->process_handle(), &code) || code != 0)
-      return AVEN_ADAPTER_ERROR;
+      return CUSTOS_ADAPTER_ERROR;
   }
   if (!CheckRoots() || !PrivateDirectory(config_.alias, state_.alias) ||
       !vf::Empty(config_.alias) || !RecordClosed(operation))
-    return AVEN_ADAPTER_ERROR;
-  return AVEN_OK;
+    return CUSTOS_ADAPTER_ERROR;
+  return CUSTOS_OK;
 }
 uint32_t Storage::Recover(std::span<const uint8_t, 32> key,
                           std::span<const uint8_t, 16> operation) {
   if (!CheckRoots())
-    return AVEN_IDENTITY_ERROR;
+    return CUSTOS_IDENTITY_ERROR;
   if (mounted_ || owns_mount()) {
     // A prior SDK journal error may have withheld the grant after a verified
     // mount. The caller has drained consumers before invoking recovery.
@@ -471,13 +471,13 @@ uint32_t Storage::Recover(std::span<const uint8_t, 32> key,
         mounted_ = std::move(verified);
     }
     if (!mounted_ || !VerifyIdentity(false))
-      return AVEN_BUSY;
+      return CUSTOS_BUSY;
     const auto sealed = Seal(operation);
-    if (sealed != AVEN_OK)
+    if (sealed != CUSTOS_OK)
       return sealed;
   }
   if (state_.owner && !vf::RecordedOwnerStopped(state_.owner, state_.birth))
-    return AVEN_BUSY;
+    return CUSTOS_BUSY;
   if (!state_.nt.empty()) {
     BY_HANDLE_FILE_INFORMATION expected{};
     expected.dwVolumeSerialNumber = state_.alias.volume;
@@ -491,11 +491,11 @@ uint32_t Storage::Recover(std::span<const uint8_t, 32> key,
           observation.volume_error == ERROR_NO_SUCH_DEVICE &&
           PrivateDirectory(config_.alias, state_.alias) &&
           vf::Empty(config_.alias)))
-      return AVEN_BUSY;
+      return CUSTOS_BUSY;
   }
   const auto opened = Open(key, operation);
-  if (opened != AVEN_OK || !VerifyIdentity(false))
-    return AVEN_ADAPTER_ERROR;
+  if (opened != CUSTOS_OK || !VerifyIdentity(false))
+    return CUSTOS_ADAPTER_ERROR;
   return Seal(operation);
 }
 bool Storage::RelocateClosedAlias(const std::wstring& path) {
@@ -519,49 +519,49 @@ uint32_t Storage::Call(void* context,
   *written = 0;
   if (!id ||
       !std::equal(self.config_.vault.begin(), self.config_.vault.end(), id))
-    return AVEN_IDENTITY_ERROR;
-  if (operation == AVEN_BACKEND_ACQUIRE)
+    return CUSTOS_IDENTITY_ERROR;
+  if (operation == CUSTOS_BACKEND_ACQUIRE)
     return self.Acquire();
-  if (operation == AVEN_BACKEND_RELEASE) {
+  if (operation == CUSTOS_BACKEND_RELEASE) {
     // The callback releases SDK custody; retain the OS lease until this context
     // is destroyed after the Client has also closed its SQLite handle.
     self.released_ = true;
-    return AVEN_OK;
+    return CUSTOS_OK;
   }
   if (!self.lease_)
-    return AVEN_STATE_ERROR;
+    return CUSTOS_STATE_ERROR;
   const auto ticket = Operation(record, record_len);
   if (!ticket)
-    return AVEN_INVALID;
-  if (operation == AVEN_BACKEND_SEAL)
+    return CUSTOS_INVALID;
+  if (operation == CUSTOS_BACKEND_SEAL)
     return self.Seal(*ticket);
-  if (operation >= AVEN_BACKEND_PREPARE_MIGRATION)
-    return AVEN_UNAVAILABLE;
+  if (operation >= CUSTOS_BACKEND_PREPARE_MIGRATION)
+    return CUSTOS_UNAVAILABLE;
   if (!key || key_len != 32)
-    return AVEN_INVALID;
+    return CUSTOS_INVALID;
   const std::span<const uint8_t, 32> secret(key, 32);
-  if (operation == AVEN_BACKEND_CREATE)
+  if (operation == CUSTOS_BACKEND_CREATE)
     return self.Create(secret, *ticket);
-  if (operation == AVEN_BACKEND_RECOVER)
+  if (operation == CUSTOS_BACKEND_RECOVER)
     return self.Recover(secret, *ticket);
-  if (operation != AVEN_BACKEND_OPEN)
-    return AVEN_INVALID;
+  if (operation != CUSTOS_BACKEND_OPEN)
+    return CUSTOS_INVALID;
   const auto opened = self.Open(secret, *ticket);
-  if (opened != AVEN_OK || !self.VerifyIdentity(false))
-    return AVEN_ADAPTER_ERROR;
+  if (opened != CUSTOS_OK || !self.VerifyIdentity(false))
+    return CUSTOS_ADAPTER_ERROR;
   const auto& path = self.config_.alias;
   const int count = WideCharToMultiByte(
       CP_UTF8, WC_ERR_INVALID_CHARS, path.data(), static_cast<int>(path.size()),
       nullptr, 0, nullptr, nullptr);
   if (count <= 0 || static_cast<size_t>(count) > capacity || !out)
-    return AVEN_INVALID;
+    return CUSTOS_INVALID;
   if (WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, path.data(),
                           static_cast<int>(path.size()),
                           reinterpret_cast<char*>(out), count, nullptr,
                           nullptr) != count)
-    return AVEN_ADAPTER_ERROR;
+    return CUSTOS_ADAPTER_ERROR;
   *written = static_cast<size_t>(count);
-  return AVEN_OK;
+  return CUSTOS_OK;
 }
 
 namespace {
@@ -615,9 +615,9 @@ bool WriteAttempt(const StorageConfiguration& config, const Attempt& attempt) {
 }  // namespace
 uint32_t Storage::CheckAttempt(double now, uint32_t* wait_seconds) {
   if (!lease_ || released_)
-    return AVEN_STATE_ERROR;
+    return CUSTOS_STATE_ERROR;
   if (!wait_seconds || !std::isfinite(now) || now < 0)
-    return AVEN_INVALID;
+    return CUSTOS_INVALID;
   *wait_seconds = 0;
   Attempt attempt;
   if (!ReadAttempt(config_, attempt)) {
@@ -629,27 +629,27 @@ uint32_t Storage::CheckAttempt(double now, uint32_t* wait_seconds) {
         !state_.nt.empty() || !CheckRoots() ||
         !vf::Empty(vf::Join(config_.data, L"cipher")) ||
         !vf::Empty(config_.alias) || !WriteAttempt(config_, {}))
-      return AVEN_IDENTITY_ERROR;
+      return CUSTOS_IDENTITY_ERROR;
   }
   if (attempt.deadline > now) {
     *wait_seconds = static_cast<uint32_t>(
         std::min(900.0, std::ceil(attempt.deadline - now)));
-    return AVEN_BUSY;
+    return CUSTOS_BUSY;
   }
-  return AVEN_OK;
+  return CUSTOS_OK;
 }
 bool Storage::RecordAttempt(double now,
                             uint32_t (*retry)(uint32_t),
                             uint32_t authentication_result) {
   if (!lease_ || released_ || !retry || !std::isfinite(now) || now < 0)
     return false;
-  if (authentication_result != AVEN_OK &&
-      authentication_result != AVEN_AUTHENTICATION)
+  if (authentication_result != CUSTOS_OK &&
+      authentication_result != CUSTOS_AUTHENTICATION)
     return true;
   Attempt attempt;
   if (!ReadAttempt(config_, attempt))
     return false;
-  if (authentication_result == AVEN_AUTHENTICATION) {
+  if (authentication_result == CUSTOS_AUTHENTICATION) {
     attempt.failures = std::min<uint32_t>(10, attempt.failures + 1);
     const uint32_t seconds = retry(attempt.failures);
     if (seconds > 900 || !std::isfinite(now + seconds))
@@ -732,4 +732,4 @@ bool Storage::SaveRecoveryKit(const std::wstring& destination,
   }
   return true;
 }
-}  // namespace aven::crypto::windows
+}  // namespace custos::windows

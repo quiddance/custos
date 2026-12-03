@@ -1,5 +1,5 @@
-#ifndef AVEN_CRYPTO_WINDOWS_NATIVE_H_
-#define AVEN_CRYPTO_WINDOWS_NATIVE_H_
+#ifndef CUSTOS_WINDOWS_NATIVE_H_
+#define CUSTOS_WINDOWS_NATIVE_H_
 
 // The CNG/COM headers require Windows types before their declarations.
 // clang-format off

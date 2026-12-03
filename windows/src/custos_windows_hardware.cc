@@ -1,4 +1,4 @@
-#include "aven_crypto_windows_hardware.h"
+#include "custos_windows_hardware.h"
 #include <bcrypt.h>
 #include <ncrypt.h>
 #include <wincred.h>
@@ -9,7 +9,7 @@
 #pragma comment(lib, "ncrypt.lib")
 #pragma comment(lib, "advapi32.lib")
 
-namespace aven::crypto::windows {
+namespace custos::windows {
 namespace {
 struct Handle {
   NCRYPT_HANDLE value = 0;
@@ -271,4 +271,4 @@ uint32_t HardwareKeys::Key(void* raw,
   }
 #endif
 }
-}  // namespace aven::crypto::windows
+}  // namespace custos::windows

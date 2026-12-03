@@ -1,7 +1,7 @@
-#ifndef AVEN_CRYPTO_WINDOWS_PROVIDER_H_
-#define AVEN_CRYPTO_WINDOWS_PROVIDER_H_
+#ifndef CUSTOS_WINDOWS_PROVIDER_H_
+#define CUSTOS_WINDOWS_PROVIDER_H_
 
-#include "aven_crypto_windows_native.h"
+#include "custos_windows_native.h"
 
 #include <winioctl.h>
 #include <sddl.h>
@@ -445,7 +445,7 @@ class PrivateDesktop {
       LocalFree(descriptor);
       return false;
     }
-    name_ = L"AvenVault." + std::wstring(owner);
+    name_ = L"CustosVault." + std::wstring(owner);
     path_ = *station + L"\\" + name_;
     SECURITY_ATTRIBUTES security{sizeof(security), descriptor, FALSE};
     Creation request{name_, security};
@@ -1186,4 +1186,4 @@ inline Provider::~Provider() = default;
 
 }  // namespace aven::windows::space_vault
 
-#endif  // AVEN_CRYPTO_WINDOWS_PROVIDER_H_
+#endif  // CUSTOS_WINDOWS_PROVIDER_H_

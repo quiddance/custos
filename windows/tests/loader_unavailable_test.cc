@@ -1,5 +1,5 @@
 #include <cassert>
-#include "aven_crypto_windows_client.h"
+#include "custos_windows_client.h"
 #if defined(NDEBUG)
 #error The loader fixture requires active assertions.
 #endif
@@ -7,12 +7,12 @@
 #error Run the missing/subset DLL loader fixture on Windows.
 #endif
 int main() {
-  using namespace aven::crypto::windows;
-  assert(Client::Available() == AVEN_UNAVAILABLE);
+  using namespace custos::windows;
+  assert(Client::Available() == CUSTOS_UNAVAILABLE);
   Buffer empty;
   Client client({});
   assert(client.OpenJournal(
              "C:\\never-created-by-aven-loader-test\\metadata.sqlite") ==
-         AVEN_UNAVAILABLE);
+         CUSTOS_UNAVAILABLE);
   assert(client.status() == UINT32_MAX);
 }

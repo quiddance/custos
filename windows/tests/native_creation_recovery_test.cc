@@ -1,4 +1,4 @@
-#include "aven_crypto_windows_storage.h"
+#include "custos_windows_storage.h"
 
 #include <cassert>
 #include <charconv>
@@ -9,7 +9,7 @@
 #error This fixture requires active assertions.
 #endif
 
-using namespace aven::crypto::windows;
+using namespace custos::windows;
 namespace sv = aven::windows::space_vault;
 namespace vf = aven::windows::vault_files;
 namespace {
@@ -52,7 +52,7 @@ struct Fault {
     const auto result =
         self.actual.backend(self.actual.context, operation, id, record,
                             record_len, key, key_len, out, capacity, written);
-    if (operation == AVEN_BACKEND_CREATE && result == AVEN_OK) {
+    if (operation == CUSTOS_BACKEND_CREATE && result == CUSTOS_OK) {
       const auto* mounted = self.storage.mounted();
       const auto* owner = self.storage.provider();
       const HANDLE process = self.storage.process_handle();
@@ -100,13 +100,13 @@ int wmain(int count, wchar_t** arguments) {
     Fault fault{storage, storage.callbacks()};
     Client client({&fault, &Fault::Call, nullptr});
     Buffer kit, id;
-    assert(client.Prepare(config.vault, 1, kSecret) == AVEN_OK);
-    assert(client.ExportPrepared(kit, id) == AVEN_OK);
+    assert(client.Prepare(config.vault, 1, kSecret) == CUSTOS_OK);
+    assert(client.ExportPrepared(kit, id) == CUSTOS_OK);
     std::vector<uint8_t> readback;
     const std::array<std::wstring, 1> forbidden{config.control};
     assert(Storage::SaveRecoveryKit(vf::Join(root, L"saved-recovery-kit"),
                                     forbidden, kit.bytes(), readback));
-    assert(client.OpenJournal(journal) == AVEN_OK);
+    assert(client.OpenJournal(journal) == CUSTOS_OK);
     client.Create(readback);
     // Fault::Call must exit at the real first CREATE completion.
     return 3;
@@ -172,30 +172,30 @@ int wmain(int count, wchar_t** arguments) {
   }
   Storage storage(config);
   Client client(storage.callbacks());
-  assert(client.OpenJournal(journal) == AVEN_OK);
-  assert(client.Load(config.vault) == AVEN_OK);
+  assert(client.OpenJournal(journal) == CUSTOS_OK);
+  assert(client.Load(config.vault) == CUSTOS_OK);
   uint32_t wait = 0;
-  assert(storage.CheckAttempt(1000, &wait) == AVEN_OK);
+  assert(storage.CheckAttempt(1000, &wait) == CUSTOS_OK);
   Buffer output;
-  assert(client.Command(AVEN_RECOVER, "wrong-secret", {}, output) ==
-         AVEN_AUTHENTICATION);
+  assert(client.Command(CUSTOS_RECOVER, "wrong-secret", {}, output) ==
+         CUSTOS_AUTHENTICATION);
   assert(vf::Read(vf::Join(config.control, L"native-state"), 512) == state);
   alias = vf::OpenNode(config.alias, FILE_READ_ATTRIBUTES,
                        FILE_SHARE_READ | FILE_SHARE_WRITE);
   assert(alias && vf::FileIdentity(alias.get()) == alias_id &&
          sv::MountTarget(alias.get()) == target);
   alias.reset();
-  assert(client.Command(AVEN_RECOVER, kSecret, {}, output) == AVEN_OK);
-  assert(client.status() == AVEN_LOCKED);
-  assert(client.Command(AVEN_UNLOCK, kSecret, {}, output) == AVEN_OK);
+  assert(client.Command(CUSTOS_RECOVER, kSecret, {}, output) == CUSTOS_OK);
+  assert(client.status() == CUSTOS_LOCKED);
+  assert(client.Command(CUSTOS_UNLOCK, kSecret, {}, output) == CUSTOS_OK);
   assert(storage.mounted() &&
          vf::PrivateACL(storage.mounted()->directory.get()));
   const auto sentinel = vf::Read(
       vf::Join(storage.mounted()->volume_path, L"owned-sentinel"), 128);
   assert(sentinel &&
          std::string(sentinel->begin(), sentinel->end()) == kSentinel);
-  assert(client.Command(AVEN_BEGIN_LOCK, {}, {}, output) == AVEN_OK);
-  assert(client.Command(AVEN_FINISH_LOCK, {}, {}, output) == AVEN_OK);
+  assert(client.Command(CUSTOS_BEGIN_LOCK, {}, {}, output) == CUSTOS_OK);
+  assert(client.Command(CUSTOS_FINISH_LOCK, {}, {}, output) == CUSTOS_OK);
   DWORD owner_exit = STILL_ACTIVE;
   assert(storage.process_handle() &&
          GetExitCodeProcess(storage.process_handle(), &owner_exit) &&

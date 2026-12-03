@@ -1,5 +1,5 @@
 #![allow(dead_code)]
-use aven_crypto::*;
+use custos::*;
 use std::{cell::RefCell, rc::Rc};
 
 pub const PASSWORD: &str = "a long test-only passphrase";

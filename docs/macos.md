@@ -1,19 +1,19 @@
 # macOS adapter
 
-`AvenCryptoMac` provides encrypted APFS storage, a guardian process, and Secure Enclave credentials with Keychain storage. It targets macOS 14 or newer and links the local Rust static library built with the same deployment target. The host supplies an executable signed by the same team whose entry point calls `runVaultGuardian()`. The library contains the guardian implementation.
+`CustosMac` provides encrypted APFS storage, a guardian process, and Secure Enclave credentials with Keychain storage. It targets macOS 14 or newer and links the local Rust static library built with the same deployment target. The host supplies an executable signed by the same team whose entry point calls `runVaultGuardian()`. The library contains the guardian implementation.
 
 See [platform differences](platforms.md) for authentication, portability, and backup limits.
 
 ## Getting started
 
-Use macOS 14 or newer, a Swift 6 toolchain, and the Rust toolchain described in [integration](integration.md). Build the core with the matching deployment target:
+Use macOS 14 or newer, a Swift 6 toolchain, and the Rust toolchain described in [integration](integration.md). Build Custos with the matching deployment target:
 
 ```sh
 MACOSX_DEPLOYMENT_TARGET=14.0 cargo build --release --locked
 swift build --scratch-path target/swift-macos
 ```
 
-Add this repository as a local Swift package and link its `AvenCryptoMac` product. The package links `target/release/libaven_crypto.a`; build that file before linking the host. Package a helper executable whose entry point calls `runVaultGuardian()`, signed by the same team as the host.
+Add this repository as a local Swift package and link its `CustosMac` product. The package links `target/release/libcustos.a`; build that file before linking the host. Package a helper executable whose entry point calls `runVaultGuardian()`, signed by the same team as the host.
 
 Create a `MacVault` with trusted private storage and mount locations. Check `supportsHardwareBinding` and, if offering OS authentication, `supportsDeviceAuthentication` before enrollment. Call `prepare(secret:passwordFallback:authentication:)`, save and read back its returned kit, then call `create(savedRecovery:)` with those bytes. Unlock returns a `VaultMount` for application files. Lock with `beginLock`, consumer drain, then `finishLock`.
 
@@ -43,9 +43,9 @@ Guardian disk-utility children use completion notifications, including when call
 
 The Mac facade enrolls only hardware-bound v3 modes through `prepare(secret:passwordFallback:authentication:)`. A password selects password-only; nil password plus a fallback selects Mac presence with password fallback; both nil select Mac presence only. Every normal route uses Secure Enclave-backed key custody; unsupported hardware never downgrades to software. See [hardware authentication](hardware-authentication.md) for credential modes and fallback behavior.
 
-Supply `authentication` as a factory returning a fresh **unevaluated** `LAContext` with its localized reason for each protected key operation. The core reserves its durable retry attempt before the callback can prompt. The host registers contexts for cancellation and returns nil after cancellation. Pre-evaluation would bypass counted requests and is unsupported. Password-only operations do not need a context.
+Supply `authentication` as a factory returning a fresh **unevaluated** `LAContext` with its localized reason for each protected key operation. Custos reserves its durable retry attempt before the callback can prompt. The host registers contexts for cancellation and returns nil after cancellation. Pre-evaluation would bypass counted requests and is unsupported. Password-only operations do not need a context.
 
-`availability()` reports route preference, fallback requirement and separate retry waits as presentation hints until authenticated. `unlock` uses the single recover-and-unlock command after restart. Retry records live in the core SQLite journal; the adapter has no separate retry file. `changeAuthentication(current:replacement:passwordFallback:authentication:)` preserves the root, backend key and recovery kit. Drain consumers before any operation that seals storage. `recover(kit:replacement:)` explicitly rebinds hardware and resets missing retry state; copied-resource identity admission is limited to that recovery call and revoked on every exit.
+`availability()` reports route preference, fallback requirement and separate retry waits as presentation hints until authenticated. `unlock` uses the single recover-and-unlock command after restart. Retry records live in Custos SQLite journal; the adapter has no separate retry file. `changeAuthentication(current:replacement:passwordFallback:authentication:)` preserves the root, backend key and recovery kit. Drain consumers before any operation that seals storage. `recover(kit:replacement:)` explicitly rebinds hardware and resets missing retry state; copied-resource identity admission is limited to that recovery call and revoked on every exit.
 
 Every mode uses the application secret policy where applicable and requires save/readback of the 90-byte recovery kit before creation. Cancellation grants no access. Uncertain artifacts and orphan hardware slots remain available for recovery.
 

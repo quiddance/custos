@@ -4,18 +4,18 @@ import PackageDescription
 
 let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
 let package = Package(
-  name: "AvenCrypto", platforms: [.macOS(.v14)],
-  products: [.library(name: "AvenCryptoMac", targets: ["AvenCryptoMac"])],
+  name: "Custos", platforms: [.macOS(.v14)],
+  products: [.library(name: "CustosMac", targets: ["CustosMac"])],
   targets: [
-    .systemLibrary(name: "CAvenCrypto", path: "include"),
+    .systemLibrary(name: "CCustos", path: "include"),
     .target(
-      name: "AvenCryptoMac", dependencies: ["CAvenCrypto"], path: "macos/Sources/AvenCryptoMac",
+      name: "CustosMac", dependencies: ["CCustos"], path: "macos/Sources/CustosMac",
       linkerSettings: [
         .unsafeFlags([
-          "-Xlinker", root.appendingPathComponent("target/release/libaven_crypto.a").path,
+          "-Xlinker", root.appendingPathComponent("target/release/libcustos.a").path,
         ]), .linkedLibrary("iconv"),
       ]),
     .testTarget(
-      name: "AvenCryptoMacTests", dependencies: ["AvenCryptoMac"],
-      path: "macos/Tests/AvenCryptoMacTests"),
+      name: "CustosMacTests", dependencies: ["CustosMac"],
+      path: "macos/Tests/CustosMacTests"),
   ], swiftLanguageModes: [.v5])

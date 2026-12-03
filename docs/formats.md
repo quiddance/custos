@@ -68,3 +68,11 @@ backend key, not an application password. The `AVLNX002` native receipt and
 process protocol are documented in [linux/README.md](../linux/README.md).
 The Linux owner accepts native storage version 2. Older native formats require
 an explicit importer; the owner does not convert or delete them automatically.
+
+## Custos name and compatibility
+
+Custos was previously named `aven-crypto`. The Rust package is now `custos`, the Swift products are `CustosMac` and `CCustos`, and C clients include `custos.h` and call `custos_*`. Native library files use the `custos` name. Rebuild the SDK and its bindings together; a renamed file from an old build is not a Custos binary. The numeric ABI and stored format versions are unchanged.
+
+Existing vaults and recovery kits keep their byte formats. The `aven-crypto/...` derivation and authentication domains, `AVENRCVR` kit marker, SQLite application ID, native receipt markers, macOS Keychain service/key tags and Windows `AvenCrypto.Hardware.v2.` key namespace remain unchanged. Linux also retains the `aven-crypto:` mount-source identity so interrupted mounts remain recognizable. These are compatibility identifiers, not display names; changing them as branding would break access or recovery.
+
+Dated verification and provenance records retain the source names and hashes used for those runs. They do not qualify renamed binaries.

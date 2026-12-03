@@ -1,6 +1,6 @@
 #![cfg(feature = "sqlite")]
 mod support;
-use aven_crypto::ffi::*;
+use custos::ffi::*;
 use std::ptr;
 use support::*;
 
@@ -21,22 +21,22 @@ fn c_journal_api_reads_commits_and_rejects_stale_bytes() {
     // SAFETY: this test owns all handles and buffers, uses valid disjoint regions,
     // and returns each allocation exactly once through the matching SDK function.
     unsafe {
-        assert_eq!(aven_crypto_has_sqlite(), 1);
+        assert_eq!(custos_has_sqlite(), 1);
         assert_eq!(
-            aven_crypto_journal_open(path.as_ptr(), path.len(), &mut journal),
+            custos_journal_open(path.as_ptr(), path.len(), &mut journal),
             0
         );
-        assert_eq!(aven_crypto_journal_read(journal, 0, &mut out), 2);
+        assert_eq!(custos_journal_read(journal, 0, &mut out), 2);
         assert_eq!(
-            aven_crypto_journal_cas(journal, ptr::null(), 1, first.as_ptr(), first.len()),
+            custos_journal_cas(journal, ptr::null(), 1, first.as_ptr(), first.len()),
             10
         );
         assert_eq!(
-            aven_crypto_journal_cas(journal, ptr::null(), 0, first.as_ptr(), first.len()),
+            custos_journal_cas(journal, ptr::null(), 0, first.as_ptr(), first.len()),
             0
         );
         assert_eq!(
-            aven_crypto_journal_cas(
+            custos_journal_cas(
                 journal,
                 first.as_ptr(),
                 first.len(),
@@ -46,7 +46,7 @@ fn c_journal_api_reads_commits_and_rejects_stale_bytes() {
             0
         );
         assert_eq!(
-            aven_crypto_journal_cas(
+            custos_journal_cas(
                 journal,
                 first.as_ptr(),
                 first.len(),
@@ -55,14 +55,14 @@ fn c_journal_api_reads_commits_and_rejects_stale_bytes() {
             ),
             6
         );
-        assert_eq!(aven_crypto_journal_read(journal, 1, &mut out), 0);
+        assert_eq!(custos_journal_read(journal, 1, &mut out), 0);
         assert_eq!(std::slice::from_raw_parts(out.data, out.len), first);
-        assert_eq!(aven_crypto_journal_read(journal, 0, &mut out), 10);
-        aven_crypto_buffer_free(&mut out);
+        assert_eq!(custos_journal_read(journal, 0, &mut out), 10);
+        custos_buffer_free(&mut out);
         assert!(out.data.is_null());
-        assert_eq!(aven_crypto_journal_read(journal, 0, &mut out), 0);
+        assert_eq!(custos_journal_read(journal, 0, &mut out), 0);
         assert_eq!(std::slice::from_raw_parts(out.data, out.len), second);
-        aven_crypto_buffer_free(&mut out);
-        aven_crypto_journal_free(journal);
+        custos_buffer_free(&mut out);
+        custos_journal_free(journal);
     }
 }

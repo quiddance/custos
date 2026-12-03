@@ -29,12 +29,12 @@ jobs:
         shell: bash
         run: |
           cc -std=c11 -Wall -Wextra -Werror -pedantic -Iinclude examples/c_smoke.c \
-            -Ltarget/release -laven_crypto -Wl,-rpath,"$PWD/target/release" -o target/c-smoke
+            -Ltarget/release -lcustos -Wl,-rpath,"$PWD/target/release" -o target/c-smoke
           target/c-smoke
           cc -std=c11 -Wall -Wextra -Werror -pedantic -Iinclude examples/hardware_smoke.c \
-            -Ltarget/release -laven_crypto -Wl,-rpath,"$PWD/target/release" -o target/hardware-smoke
+            -Ltarget/release -lcustos -Wl,-rpath,"$PWD/target/release" -o target/hardware-smoke
           target/hardware-smoke
-          c++ -std=c++17 -Wall -Wextra -Werror -pedantic -x c++ -fsyntax-only include/aven_crypto.h
+          c++ -std=c++17 -Wall -Wextra -Werror -pedantic -x c++ -fsyntax-only include/custos.h
       - name: Linux TPM contract (isolated software TPMs)
         if: runner.os == 'Linux'
         shell: bash
@@ -47,7 +47,7 @@ jobs:
       - name: Swift import (macOS)
         if: runner.os == 'macOS'
         run: |
-          swiftc -warnings-as-errors -Iinclude examples/swift_smoke.swift -Ltarget/release -laven_crypto -Xlinker -rpath -Xlinker "$PWD/target/release" -o target/swift-smoke
+          swiftc -warnings-as-errors -Iinclude examples/swift_smoke.swift -Ltarget/release -lcustos -Xlinker -rpath -Xlinker "$PWD/target/release" -o target/swift-smoke
           target/swift-smoke
           MACOSX_DEPLOYMENT_TARGET=14.0 cargo +1.96.0 build --release --locked
           swift test --scratch-path target/swift-macos
@@ -57,15 +57,15 @@ jobs:
         run: |
           $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
           if (!$vs) { throw "MSVC toolchain unavailable" }
-          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" && cl /nologo /W4 /WX /TC /Iinclude examples\c_smoke.c /Fo:target\c-smoke.obj /link /LIBPATH:target\release aven_crypto.dll.lib /OUT:target\release\c-smoke.exe"
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" && cl /nologo /W4 /WX /TC /Iinclude examples\c_smoke.c /Fo:target\c-smoke.obj /link /LIBPATH:target\release custos.dll.lib /OUT:target\release\c-smoke.exe"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & .\target\release\c-smoke.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" && cl /nologo /W4 /WX /TC /Iinclude examples\hardware_smoke.c /Fo:target\hardware-smoke.obj /link /LIBPATH:target\release aven_crypto.dll.lib /OUT:target\release\hardware-smoke.exe"
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" && cl /nologo /W4 /WX /TC /Iinclude examples\hardware_smoke.c /Fo:target\hardware-smoke.obj /link /LIBPATH:target\release custos.dll.lib /OUT:target\release\hardware-smoke.exe"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & .\target\release\hardware-smoke.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" && cl /nologo /W4 /WX /std:c++20 /EHsc /DNOMINMAX /D_CRT_SECURE_NO_WARNINGS /Iinclude /Iwindows\include /c windows\src\aven_crypto_windows_hardware.cc /Fo:target\windows-hardware.obj"
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" && cl /nologo /W4 /WX /std:c++20 /EHsc /DNOMINMAX /D_CRT_SECURE_NO_WARNINGS /Iinclude /Iwindows\include /c windows\src\custos_windows_hardware.cc /Fo:target\windows-hardware.obj"
           exit $LASTEXITCODE
   portable:
     runs-on: ubuntu-latest

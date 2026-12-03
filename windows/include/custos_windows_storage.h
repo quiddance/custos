@@ -1,10 +1,10 @@
-#ifndef AVEN_CRYPTO_WINDOWS_STORAGE_H_
-#define AVEN_CRYPTO_WINDOWS_STORAGE_H_
+#ifndef CUSTOS_WINDOWS_STORAGE_H_
+#define CUSTOS_WINDOWS_STORAGE_H_
 
-#include "aven_crypto_windows_client.h"
-#include "aven_crypto_windows_files.h"
+#include "custos_windows_client.h"
+#include "custos_windows_files.h"
 
-namespace aven::crypto::windows {
+namespace custos::windows {
 struct StorageConfiguration {
   std::array<uint8_t, 16> vault{};
   std::wstring control;  // Private, caller-admitted directory; SDK DB is here.
@@ -80,5 +80,5 @@ class Storage {
   std::unique_ptr<aven::windows::space_vault::Provider> provider_;
   std::optional<aven::windows::space_vault::Root> mounted_;
 };
-}  // namespace aven::crypto::windows
+}  // namespace custos::windows
 #endif

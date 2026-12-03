@@ -8,7 +8,7 @@ This protects copied storage. It does not protect an unlocked vault, a stolen re
 
 | Layer | Responsibility |
 | --- | --- |
-| Rust core | Credential modes, device-bound key derivation, authentication, retry policy, fallback decisions, journal transitions, recovery and migration |
+| Rust library | Credential modes, device-bound key derivation, authentication, retry policy, fallback decisions, journal transitions, recovery and migration |
 | Native credential adapter | Hardware key custody, binding authentication to key use, capability checks, OS prompts, cancellation and OS lockout errors |
 | Application | Choosing a supported mode, prompt wording, displaying remaining waits, offering password fallback, saving the kit, and draining vault consumers |
 
@@ -30,7 +30,7 @@ Enrollment refuses unsupported capabilities. Never automatically retry it with a
 
 ## Passwords remain device-bound
 
-Envelope v3 stores independent hardware key IDs for its enrolled routes. For the password route, the core combines Argon2id output with a random, hardware-protected 256-bit secret using HKDF-SHA256. The presence route uses its own hardware-protected secret. XChaCha20-Poly1305 wraps the same random vault root under each derived key; the envelope MAC authenticates the mode, route IDs, KDF parameters and retry policy.
+Envelope v3 stores independent hardware key IDs for its enrolled routes. For the password route, Custos combines Argon2id output with a random, hardware-protected 256-bit secret using HKDF-SHA256. The presence route uses its own hardware-protected secret. XChaCha20-Poly1305 wraps the same random vault root under each derived key; the envelope MAC authenticates the mode, route IDs, KDF parameters and retry policy.
 
 A password fallback cannot unwrap the root without its hardware key. Changing modes or passwords replaces credential metadata while preserving the root, backend key and recovery kit. New slots are written and read back before publication. Failed or uncertain changes retain old slots and journal evidence.
 
@@ -67,20 +67,20 @@ Legacy password/device methods do not unlock v3. Legacy credential reset/change 
 
 ## C, Swift and C++
 
-The existing ABI 1 callback layout and commands 1-18 remain unchanged. Hardware support uses separate `AvenHardwareCallbacks` and functions declared in [aven_crypto.h](../include/aven_crypto.h). Require the matching export set when loading a DLL; ABI version 1 alone does not establish the presence of these additive functions.
+The existing ABI 1 callback layout and commands 1-18 remain unchanged. Hardware support uses separate `CustosHardwareCallbacks` and functions declared in [custos.h](../include/custos.h). Require the matching export set when loading a DLL; ABI version 1 alone does not establish the presence of these additive functions.
 
-`AvenHardwareRequest` operations are 1 recover, 2 unlock, 3 fresh authentication, 4 bind portable credentials, 5 change credentials, 6 kit reset, 7 migrate, 8 retire source, and 9 recover-and-unlock. For bind/change, `auxiliary` holds the replacement password. For kit reset it holds the kit, with the new password in `secret`. Migration takes a 16-byte source ID. Other operations use no auxiliary input.
+`CustosHardwareRequest` operations are 1 recover, 2 unlock, 3 fresh authentication, 4 bind portable credentials, 5 change credentials, 6 kit reset, 7 migrate, 8 retire source, and 9 recover-and-unlock. For bind/change, `auxiliary` holds the replacement password. For kit reset it holds the kit, with the new password in `secret`. Migration takes a 16-byte source ID. Other operations use no auxiliary input.
 
-`aven_crypto_uses_hardware_authentication` reports 0 for portable/legacy metadata,
+`custos_uses_hardware_authentication` reports 0 for portable/legacy metadata,
 1 for hardware-bound metadata, and UINT32_MAX on invalid/unavailable metadata.
 Use it to select the explicit API family after loading; it does not authenticate
-the envelope or authorize access. `aven_crypto_authentication_policy` remains the
+the envelope or authorize access. `custos_authentication_policy` remains the
 separate route hint. A failed hardware request must never select a portable
 fallback, and availability errors are not a format discriminator.
 
-Hardware errors are 20 cooldown, 21 password fallback required, 22 OS lockout and 23 missing retry state. Query `aven_crypto_hardware_availability` for route flags and remaining seconds. Errors 10/11 still distinguish malformed and unsupported records. Neither a successful capability query nor a UI status authorizes an unlock.
+Hardware errors are 20 cooldown, 21 password fallback required, 22 OS lockout and 23 missing retry state. Query `custos_hardware_availability` for route flags and remaining seconds. Errors 10/11 still distinguish malformed and unsupported records. Neither a successful capability query nor a UI status authorizes an unlock.
 
-On macOS, `MacHardwareKeyStore(vault:journal:)` supplies the callback bridge. Keep it and its borrowed SQLite journal alive for every call. For presence operations, set `makeAuthenticationContext: (() -> LAContext?)?`. The factory runs on the serialized worker and must return a fresh, **unevaluated** `LAContext` with `localizedReason` for each protected key operation. Return nil after application cancellation; this maps to error 4. The host may register the context on its UI thread and invalidate it from the cancel action. The private-key operation triggers the OS prompt after the core reserves an attempt. The adapter disables authentication reuse and invalidates each context afterward. A mode change can touch multiple protected keys, so one context for the whole command is insufficient. Pre-evaluating authentication in the UI would hide failed requests from core accounting. Use operation 9 to avoid two prompts after restart.
+On macOS, `MacHardwareKeyStore(vault:journal:)` supplies the callback bridge. Keep it and its borrowed SQLite journal alive for every call. For presence operations, set `makeAuthenticationContext: (() -> LAContext?)?`. The factory runs on the serialized worker and must return a fresh, **unevaluated** `LAContext` with `localizedReason` for each protected key operation. Return nil after application cancellation; this maps to error 4. The host may register the context on its UI thread and invalidate it from the cancel action. The private-key operation triggers the OS prompt after Custos reserves an attempt. The adapter disables authentication reuse and invalidates each context afterward. A mode change can touch multiple protected keys, so one context for the whole command is insufficient. Pre-evaluating authentication in the UI would hide failed requests from Custos attempt accounting. Use operation 9 to avoid two prompts after restart.
 
 The compiled [C fixture](../examples/hardware_smoke.c) covers the actual exported API with synthetic storage and credentials. It is not a native hardware implementation.
 
@@ -96,6 +96,6 @@ owner HWND; Client owns the guarded SQLite retry callbacks. Call
 under the native exclusive lease. See the [Windows adapter](../windows/README.md)
 for one-use admission, callback lifetime and explicit portable-route handling.
 
-**Linux:** `aven_linux_tpm_open` uses the TPM2-TSS ESAPI with `/dev/tpmrm0`. A deterministic owner-hierarchy primary protects fixed-TPM/fixed-parent sealed objects; salted sessions encrypt sensitive parameters. The adapter accepts a held, private directory descriptor for native blobs. It does not pin PCR values, change TPM ownership, clear the TPM, or weaken a provisioned hierarchy's authorization. An inaccessible or incompatible TPM is unavailable. TPM clear/device loss requires the kit. Biometrics and Secret Service are not substituted for hardware-bound key release. The [Linux filesystem owner](../linux/README.md#linux-filesystem-owner) combines this adapter with gocryptfs storage and the shared vault lifecycle.
+**Linux:** `custos_linux_tpm_open` uses the TPM2-TSS ESAPI with `/dev/tpmrm0`. A deterministic owner-hierarchy primary protects fixed-TPM/fixed-parent sealed objects; salted sessions encrypt sensitive parameters. The adapter accepts a held, private directory descriptor for native blobs. It does not pin PCR values, change TPM ownership, clear the TPM, or weaken a provisioned hierarchy's authorization. An inaccessible or incompatible TPM is unavailable. TPM clear/device loss requires the kit. Biometrics and Secret Service are not substituted for hardware-bound key release. The [Linux filesystem owner](../linux/README.md#linux-filesystem-owner) combines this adapter with gocryptfs storage and the shared vault lifecycle.
 
 The production Linux adapter uses the kernel TPM device and has no simulator fallback. Development checks and their hardware coverage are recorded in [verification](testing.md).

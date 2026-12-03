@@ -1,6 +1,6 @@
 # Development checks and verification
 
-Use this page when changing Crypto or validating an application integration. Start with the commands below; the dated records that follow describe specific source revisions and test environments. A recorded pass does not apply automatically to later changes or another device. For application setup, start with [integration](integration.md).
+Use this page when changing Custos or validating an application integration. Start with the commands below; the dated records that follow describe specific source revisions and test environments. A recorded pass does not apply automatically to later changes or another device. For application setup, start with [integration](integration.md).
 
 ## Run the checks
 
@@ -17,19 +17,21 @@ On macOS or Linux:
 
 ```sh
 cc -std=c11 -Wall -Wextra -Werror -pedantic -Iinclude examples/c_smoke.c \
-  -Ltarget/release -laven_crypto -Wl,-rpath,"$PWD/target/release" -o target/c-smoke
+  -Ltarget/release -lcustos -Wl,-rpath,"$PWD/target/release" -o target/c-smoke
 target/c-smoke
 c++ -std=c++17 -Wall -Wextra -Werror -pedantic -x c++ \
-  -fsyntax-only include/aven_crypto.h
+  -fsyntax-only include/custos.h
 ```
 
-The workflow contains the corresponding MSVC command and Swift import check. Cross-compiling a core static library needs the Rust target but no filesystem provider:
+The workflow contains the corresponding MSVC command and Swift import check. Cross-compiling a Rust static library needs the Rust target but no filesystem provider:
 
 ```sh
 rustup target add x86_64-pc-windows-msvc
 cargo rustc --release --locked --no-default-features \
   --target x86_64-pc-windows-msvc --lib --crate-type staticlib
 ```
+
+The dated records below retain the names and hashes used at the time; they are not qualification of a later Custos build.
 
 ## Initial core checks, 29 November 2026
 

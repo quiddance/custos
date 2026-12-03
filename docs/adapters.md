@@ -1,6 +1,6 @@
 # Adapter contract
 
-Use an adapter to connect Crypto to a storage engine or credential provider. The adapter owns native resources and verifies their identity; Crypto coordinates authentication and durable state changes. The contracts below define what each operation must complete before returning success.
+Use an adapter to connect Custos to a storage engine or credential provider. The adapter owns native resources and verifies their identity; Custos coordinates authentication and durable state changes. The contracts below define what each operation must complete before returning success.
 
 ## Storage backend
 
@@ -44,7 +44,7 @@ Keep cancellation, unavailable credentials, a changed OS enrollment and a missin
 
 `HardwareKeyStore` is separate from the legacy `KeyStore`. Its capabilities distinguish unprompted device custody, biometric-only key use and OS user presence. Every successful read must use the enrolled hardware protector and policy. Its secret may exist transiently in the process; its hardware private key must not be exportable or silently replaced by software.
 
-`RetryJournal` performs durable CAS on bounded per-epoch records. The core initializes new epochs only during enrollment or authenticated recovery, reserves before calling the hardware adapter, and reports cooldown/fallback state. Adapters must distinguish authentication failure (12), cancellation (4), unavailable hardware (5), and OS lockout (22). Missing retry state is error 23. Trigger OS authentication inside the counted key operation, not in an earlier UI check.
+`RetryJournal` performs durable CAS on bounded per-epoch records. Custos initializes new epochs only during enrollment or authenticated recovery, reserves before calling the hardware adapter, and reports cooldown/fallback state. Adapters must distinguish authentication failure (12), cancellation (4), unavailable hardware (5), and OS lockout (22). Missing retry state is error 23. Trigger OS authentication inside the counted key operation, not in an earlier UI check.
 
 The [hardware guide](hardware-authentication.md) documents the bundled Secure Enclave, Windows TPM and Linux TPM2-TSS implementations and their current limits.
 

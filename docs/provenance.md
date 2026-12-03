@@ -289,3 +289,7 @@ behavior only, not audit clearance or physical TPM qualification.
 ## Research exposure record, 30 November 2026
 
 During read-only Windows VBS feasibility research, the SDK research chat encountered a search result from `https://www.fixdlls.com/veinterop.dll` containing third-party binary-derived metadata. The result was excluded from the assessment and was not used for implementation. The feasibility conclusion used Microsoft public documentation, Microsoft's licensed sample source, and Parallels documentation. No implementation was produced by that research pass. This note records the exposure without reproducing the material.
+
+## Custos naming, 3 December 2026
+
+The package, modules, C API and native build inputs now use Custos, following the product naming requirement. This change uses only this repository's own source and its existing Aven callers. It preserves key derivation domains, credential identities, storage formats and recovery bytes. Earlier source identities and verification records above retain their original names.

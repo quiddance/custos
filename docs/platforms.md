@@ -1,6 +1,6 @@
 # Platform differences
 
-The Rust core uses the same key envelope, journal, recovery kit, and lifecycle on macOS, Windows, and Linux. Mounting storage, protecting a device key, and completing a durable lock depend on the OS. Choose the native adapter and authentication modes for the systems you support.
+The Rust library uses the same key envelope, journal, recovery kit, and lifecycle on macOS, Windows, and Linux. Mounting storage, protecting a device key, and completing a durable lock depend on the OS. Choose the native adapter and authentication modes for the systems you support.
 
 ## Available adapters
 
@@ -20,7 +20,7 @@ The [authentication guide](hardware-authentication.md) explains credential modes
 
 ### macOS
 
-The macOS adapter uses Secure Enclave keys to protect wrapping secrets and Keychain to store their protected representation. Password access uses a device key; presence access uses a separate key with the selected authentication policy. The host supplies a fresh, unevaluated `LAContext` for each protected key operation. Crypto records the attempt before the key operation triggers the OS prompt. Unsupported hardware and cancelled authentication grant no access.
+The macOS adapter uses Secure Enclave keys to protect wrapping secrets and Keychain to store their protected representation. Password access uses a device key; presence access uses a separate key with the selected authentication policy. The host supplies a fresh, unevaluated `LAContext` for each protected key operation. Custos records the attempt before the key operation triggers the OS prompt. Unsupported hardware and cancelled authentication grant no access.
 
 User presence does not mean biometric-only access. Apple's policy allows biometry or the device credential and does not require biometric enrollment. Describe the actual OS prompt in the UI rather than promising Touch ID exclusively. [Apple's user-presence policy](https://developer.apple.com/documentation/security/secaccesscontrolcreateflags/userpresence)
 

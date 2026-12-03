@@ -48,30 +48,30 @@ static uint32_t retry_cas(void* raw,const uint8_t* id,const uint8_t* old,size_t 
   }
   memcpy(slot->bytes,next,next_len); slot->len=next_len; return 0;
 }
-static uint32_t hardware_command(AvenVault* vault,AvenHardwareCallbacks* hw,AvenHardwareRequest* req,const char* secret,const uint8_t* extra,size_t extra_len) {
-  AvenBuffer out={0};
-  uint32_t code=aven_crypto_hardware_command(vault,hw,req,(const uint8_t*)secret,secret?strlen(secret):0,extra,extra_len,&out);
+static uint32_t hardware_command(CustosVault* vault,CustosHardwareCallbacks* hw,CustosHardwareRequest* req,const char* secret,const uint8_t* extra,size_t extra_len) {
+  CustosBuffer out={0};
+  uint32_t code=custos_hardware_command(vault,hw,req,(const uint8_t*)secret,secret?strlen(secret):0,extra,extra_len,&out);
   if (!code && req->operation==2) assert(out.len>0);
-  aven_crypto_buffer_free(&out); return code;
+  custos_buffer_free(&out); return code;
 }
 int main(void) {
   assert(legacy_smoke()==0);
   for (uint32_t mode=1;mode<=3;mode++) {
     Fixture storage={0}; HardwareFixture hw={0}; uint8_t id[16]={1}; id[1]=(uint8_t)mode;
-    AvenCallbacks callbacks={1,&storage,read_record,commit,backend,keys};
-    AvenHardwareCallbacks hardware={1,&hw,hardware_key,retry_read,retry_cas};
-    AvenHardwareRequest req={0}; req.mode=mode; req.presence=2;
+    CustosCallbacks callbacks={1,&storage,read_record,commit,backend,keys};
+    CustosHardwareCallbacks hardware={1,&hw,hardware_key,retry_read,retry_cas};
+    CustosHardwareRequest req={0}; req.mode=mode; req.presence=2;
     req.failures_before_fallback=3; req.initial_delay_seconds=1; req.maximum_delay_seconds=8; req.now_seconds=100;
     const char* password=mode==2?NULL:"123456";
-    AvenPrepared* prepared=NULL; AvenVault* vault=NULL; AvenBuffer kit={0}, returned_id={0};
-    assert(aven_crypto_prepare_hardware(id,&req,(const uint8_t*)password,password?6:0,&hardware,&prepared)==0);
-    assert(aven_crypto_prepared_export(prepared,&kit,&returned_id)==0);
-    assert(aven_crypto_create(prepared,kit.data,kit.len,&callbacks,&vault)==0);
-    assert(aven_crypto_uses_hardware_authentication(NULL)==UINT32_MAX);
-    assert(aven_crypto_uses_hardware_authentication(vault)==1);
-    aven_crypto_prepared_free(prepared);
-    AvenHardwareAvailability state={0};
-    assert(aven_crypto_hardware_availability(vault,&hardware,100,&state)==0);
+    CustosPrepared* prepared=NULL; CustosVault* vault=NULL; CustosBuffer kit={0}, returned_id={0};
+    assert(custos_prepare_hardware(id,&req,(const uint8_t*)password,password?6:0,&hardware,&prepared)==0);
+    assert(custos_prepared_export(prepared,&kit,&returned_id)==0);
+    assert(custos_create(prepared,kit.data,kit.len,&callbacks,&vault)==0);
+    assert(custos_uses_hardware_authentication(NULL)==UINT32_MAX);
+    assert(custos_uses_hardware_authentication(vault)==1);
+    custos_prepared_free(prepared);
+    CustosHardwareAvailability state={0};
+    assert(custos_hardware_availability(vault,&hardware,100,&state)==0);
     assert(state.mode==mode && state.password_enabled==(uint32_t)(mode!=2));
     if (mode==1) {
       req.operation=2; req.credential=2; hw.failure=12;
@@ -80,27 +80,27 @@ int main(void) {
       req.now_seconds=101; assert(hardware_command(vault,&hardware,&req,NULL,NULL,0)==12);
       req.now_seconds=103; assert(hardware_command(vault,&hardware,&req,NULL,NULL,0)==12);
       assert(hardware_command(vault,&hardware,&req,NULL,NULL,0)==21);
-      assert(aven_crypto_hardware_availability(vault,&hardware,103,&state)==0 && state.fallback_required);
+      assert(custos_hardware_availability(vault,&hardware,103,&state)==0 && state.fallback_required);
       hw.failure=0;
     }
     req.operation=2; req.credential=mode==2?2:1;
     assert(hardware_command(vault,&hardware,&req,password,NULL,0)==0);
     req.operation=3; assert(hardware_command(vault,&hardware,&req,password,NULL,0)==0);
-    assert(command(vault,AVEN_BEGIN_LOCK,NULL,NULL)==0 && command(vault,AVEN_FINISH_LOCK,NULL,NULL)==0);
-    aven_crypto_vault_free(vault); vault=NULL;
-    assert(aven_crypto_load(id,&callbacks,&vault)==0);
+    assert(command(vault,CUSTOS_BEGIN_LOCK,NULL,NULL)==0 && command(vault,CUSTOS_FINISH_LOCK,NULL,NULL)==0);
+    custos_vault_free(vault); vault=NULL;
+    assert(custos_load(id,&callbacks,&vault)==0);
     req.operation=9;
     assert(hardware_command(vault,&hardware,&req,password,NULL,0)==0);
-    assert(command(vault,AVEN_BEGIN_LOCK,NULL,NULL)==0 && command(vault,AVEN_FINISH_LOCK,NULL,NULL)==0);
-    aven_crypto_vault_free(vault); vault=NULL;
+    assert(command(vault,CUSTOS_BEGIN_LOCK,NULL,NULL)==0 && command(vault,CUSTOS_FINISH_LOCK,NULL,NULL)==0);
+    custos_vault_free(vault); vault=NULL;
     /* Lost metadata and lost device keys: the kit authorizes new hardware. */
     storage.current_len=0; hw.key_count=0; hw.retry_count=0;
     req.mode=3;
-    assert(aven_crypto_restore_hardware(id,kit.data,kit.len,&req,(const uint8_t*)"654321",6,&callbacks,&hardware,&vault)==0);
+    assert(custos_restore_hardware(id,kit.data,kit.len,&req,(const uint8_t*)"654321",6,&callbacks,&hardware,&vault)==0);
     req.operation=2; req.credential=1;
     assert(hardware_command(vault,&hardware,&req,"654321",NULL,0)==0);
-    assert(command(vault,AVEN_BEGIN_LOCK,NULL,NULL)==0 && command(vault,AVEN_FINISH_LOCK,NULL,NULL)==0);
-    aven_crypto_vault_free(vault); aven_crypto_buffer_free(&kit); aven_crypto_buffer_free(&returned_id);
+    assert(command(vault,CUSTOS_BEGIN_LOCK,NULL,NULL)==0 && command(vault,CUSTOS_FINISH_LOCK,NULL,NULL)==0);
+    custos_vault_free(vault); custos_buffer_free(&kit); custos_buffer_free(&returned_id);
   }
   puts("Hardware C ABI modes, fallback, cooldown and recovery passed.");
   return 0;

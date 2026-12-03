@@ -1,5 +1,5 @@
 #define _GNU_SOURCE
-#include "aven_crypto_linux_hardware.h"
+#include "custos_linux_hardware.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <stdlib.h>
@@ -10,9 +10,9 @@
 #include <tss2/tss2_mu.h>
 #include <tss2/tss2_tctildr.h>
 
-struct AvenLinuxTPM {
+struct CustosLinuxTPM {
   int directory;
-  AvenJournal* journal;
+  CustosJournal* journal;
   TSS2_TCTI_CONTEXT* tcti;
   ESYS_CONTEXT* esys;
   ESYS_TR primary;
@@ -29,14 +29,14 @@ static int private_file(int fd) {
   return fstat(fd,&st)==0 && S_ISREG(st.st_mode) && st.st_uid==getuid()
     && (st.st_mode & 0777)==0600 && st.st_nlink==1 && st.st_size<=4096;
 }
-static TSS2_RC session(AvenLinuxTPM* self, TPMA_SESSION flags, ESYS_TR* out) {
+static TSS2_RC session(CustosLinuxTPM* self, TPMA_SESSION flags, ESYS_TR* out) {
   TPMT_SYM_DEF symmetric={.algorithm=TPM2_ALG_AES,.keyBits.aes=128,.mode.aes=TPM2_ALG_CFB};
   TSS2_RC rc=Esys_StartAuthSession(self->esys,self->primary,ESYS_TR_NONE,
     ESYS_TR_NONE,ESYS_TR_NONE,ESYS_TR_NONE,NULL,TPM2_SE_HMAC,&symmetric,TPM2_ALG_SHA256,out);
   if (!rc) rc=Esys_TRSess_SetAttributes(self->esys,*out,flags|TPMA_SESSION_CONTINUESESSION,0xff);
   return rc;
 }
-static uint32_t store(AvenLinuxTPM* self, const uint8_t id[16], const uint8_t key[32]) {
+static uint32_t store(CustosLinuxTPM* self, const uint8_t id[16], const uint8_t key[32]) {
   char name[38]; filename(id,name);
   int fd=openat(self->directory,name,O_CREAT|O_EXCL|O_WRONLY|O_CLOEXEC|O_NOFOLLOW,0600);
   if (fd<0) return errno==EEXIST ? 6 : 5;
@@ -79,7 +79,7 @@ static uint32_t store(AvenLinuxTPM* self, const uint8_t id[16], const uint8_t ke
   Esys_Free(private_out); Esys_Free(public_out); close(fd);
   return code;
 }
-static uint32_t load(AvenLinuxTPM* self, const uint8_t id[16], uint8_t key[32]) {
+static uint32_t load(CustosLinuxTPM* self, const uint8_t id[16], uint8_t key[32]) {
   char name[38]; filename(id,name);
   int fd=openat(self->directory,name,O_RDONLY|O_CLOEXEC|O_NOFOLLOW|O_NONBLOCK);
   if (fd<0) return 5;
@@ -126,31 +126,31 @@ static uint32_t key_callback(void* raw,uint32_t operation,uint32_t protection,co
 }
 static uint32_t read_callback(void* raw,const uint8_t* epoch,uint8_t* out,size_t capacity,size_t* written) {
   if (!raw || !epoch || !out || !written) return 10;
-  *written=0; AvenBuffer buffer={0};
-  uint32_t code=aven_crypto_retry_read(((AvenLinuxTPM*)raw)->journal,epoch,&buffer);
+  *written=0; CustosBuffer buffer={0};
+  uint32_t code=custos_retry_read(((CustosLinuxTPM*)raw)->journal,epoch,&buffer);
   if (!code) {
     if (buffer.len>capacity || (buffer.len && !buffer.data)) code=10;
     else { memcpy(out,buffer.data,buffer.len); *written=buffer.len; }
   }
-  aven_crypto_buffer_free(&buffer);
+  custos_buffer_free(&buffer);
   return code;
 }
 static uint32_t cas_callback(void* raw,const uint8_t* epoch,const uint8_t* old,size_t old_len,const uint8_t* next,size_t next_len) {
   if (!raw || !epoch) return 10;
-  return aven_crypto_retry_cas(((AvenLinuxTPM*)raw)->journal,epoch,old,old_len,next,next_len);
+  return custos_retry_cas(((CustosLinuxTPM*)raw)->journal,epoch,old,old_len,next,next_len);
 }
-void aven_linux_tpm_close(AvenLinuxTPM* self) {
+void custos_linux_tpm_close(CustosLinuxTPM* self) {
   if (!self) return;
   if (self->esys && self->primary!=ESYS_TR_NONE) Esys_FlushContext(self->esys,self->primary);
   Esys_Finalize(&self->esys); Tss2_TctiLdr_Finalize(&self->tcti);
   if (self->directory>=0) close(self->directory);
   free(self);
 }
-static uint32_t open_tpm(int directory,AvenJournal* journal,const char* transport,AvenLinuxTPM** out) {
+static uint32_t open_tpm(int directory,CustosJournal* journal,const char* transport,CustosLinuxTPM** out) {
   if (!out || *out || !journal) return 10;
   struct stat st;
   if (fstat(directory,&st) || !S_ISDIR(st.st_mode) || st.st_uid!=getuid() || (st.st_mode & 0777)!=0700) return 10;
-  AvenLinuxTPM* self=calloc(1,sizeof(*self));
+  CustosLinuxTPM* self=calloc(1,sizeof(*self));
   if (!self) return 5;
   self->directory=fcntl(directory,F_DUPFD_CLOEXEC,0); self->journal=journal; self->primary=ESYS_TR_NONE;
   if (self->directory<0) { free(self); return 5; }
@@ -166,12 +166,12 @@ static uint32_t open_tpm(int directory,AvenJournal* journal,const char* transpor
   public.publicArea.parameters.rsaDetail.keyBits=2048;
   TPM2B_DATA outside={0}; TPML_PCR_SELECTION pcr={0};
   if (!rc) rc=Esys_CreatePrimary(self->esys,ESYS_TR_RH_OWNER,ESYS_TR_PASSWORD,ESYS_TR_NONE,ESYS_TR_NONE,&sensitive,&public,&outside,&pcr,&self->primary,NULL,NULL,NULL,NULL);
-  if (rc) { uint32_t code=result(rc); aven_linux_tpm_close(self); return code; }
+  if (rc) { uint32_t code=result(rc); custos_linux_tpm_close(self); return code; }
   *out=self; return 0;
 }
-uint32_t aven_linux_tpm_open(int directory,AvenJournal* journal,AvenLinuxTPM** out) {
+uint32_t custos_linux_tpm_open(int directory,CustosJournal* journal,CustosLinuxTPM** out) {
   return open_tpm(directory,journal,"device:/dev/tpmrm0",out);
 }
-AvenHardwareCallbacks aven_linux_tpm_callbacks(AvenLinuxTPM* self) {
-  AvenHardwareCallbacks callbacks={1,self,key_callback,read_callback,cas_callback}; return callbacks;
+CustosHardwareCallbacks custos_linux_tpm_callbacks(CustosLinuxTPM* self) {
+  CustosHardwareCallbacks callbacks={1,self,key_callback,read_callback,cas_callback}; return callbacks;
 }

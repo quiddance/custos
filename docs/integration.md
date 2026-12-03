@@ -15,21 +15,21 @@ Cargo produces a Rust library, a static library, and a dynamic library. For a Ru
 
 ```toml
 [dependencies]
-aven-crypto = { path = "../aven-crypto" }
+custos = { path = "../custos" }
 zeroize = "1.9"
 ```
 
 The example below also uses `zeroize` to clear the recovery readback buffer when it is dropped.
 
-The default `sqlite` feature stores Crypto's key and lifecycle metadata. Application databases stay in the encrypted mount; they are separate from this journal. Use `default-features = false` when supplying your own `Journal`.
+The default `sqlite` feature stores Custos's key and lifecycle metadata. Application databases stay in the encrypted mount; they are separate from this journal. Use `default-features = false` when supplying your own `Journal`.
 
 | Application | Integration path |
 | --- | --- |
 | Rust | Use `Vault` with a `Backend` and a `Journal`; implement the native adapter contract or bridge an existing adapter. |
-| Swift on macOS | Use the local `AvenCryptoMac` package and a signed guardian helper. Follow [macOS setup](macos.md#getting-started) before building the host. |
+| Swift on macOS | Use the local `CustosMac` package and a signed guardian helper. Follow [macOS setup](macos.md#getting-started) before building the host. |
 | C / C++ on Windows | Use the bundled `Client`, `Storage`, and `HardwareKeys` classes with the matching Rust DLL. See [Windows setup](../windows/README.md#getting-started). |
-| Linux desktop applications | Run the [Linux filesystem owner](../linux/README.md#linux-filesystem-owner), which combines the core, gocryptfs, and TPM credentials. |
-| Other language bindings | Call the C API in [aven_crypto.h](../include/aven_crypto.h), preserving its threading, callback, and buffer ownership rules. |
+| Linux desktop applications | Run the [Linux filesystem owner](../linux/README.md#linux-filesystem-owner), which combines Custos, gocryptfs, and TPM credentials. |
+| Other language bindings | Call the C API in [custos.h](../include/custos.h), preserving its threading, callback, and buffer ownership rules. |
 
 The Rust API is version 0.1 and may change before a stable release. The C ABI and stored formats have independent versions. Pin the library and native adapter together when packaging an application.
 
@@ -54,7 +54,7 @@ Use this route when your application deliberately chooses password access withou
 The application chooses where to save the recovery kit. This callback must write it to that destination and return the bytes read back from storage.
 
 ```rust
-use aven_crypto::{Backend, Journal, PreparedVault, Result, Vault};
+use custos::{Backend, Journal, PreparedVault, Result, Vault};
 
 fn create<J: Journal, B: Backend>(
     journal: J,
@@ -93,30 +93,30 @@ Run these synchronous methods on one worker queue. Keep the UI responsive while 
 
 ## C and C++
 
-Build `staticlib` or `cdylib` and include `aven_crypto.h`. The header defines ABI version 1, callback signatures, numeric errors and ownership rules. `AvenCallbacks` supplies journal, backend and optional key-store operations. Callback pointers and context must remain alive until `aven_crypto_vault_free` returns. Check `aven_crypto_abi_version` before creating handles.
+Build `staticlib` or `cdylib` and include `custos.h`. The header defines ABI version 1, callback signatures, numeric errors and ownership rules. `CustosCallbacks` supplies journal, backend and optional key-store operations. Callback pointers and context must remain alive until `custos_vault_free` returns. Check `custos_abi_version` before creating handles.
 
-The default build also exposes `aven_crypto_journal_open/read/cas/free`. A C or Swift callback can delegate persistence to this built-in SQLite journal instead of implementing transactions again. Keep its handle in the callback context, copy returned bytes into the read callback buffer after checking capacity, free the SDK buffer, and close the journal after freeing the vault. `aven_crypto_has_sqlite` reports whether that adapter was compiled in.
+The default build also exposes `custos_journal_open/read/cas/free`. A C or Swift callback can delegate persistence to this built-in SQLite journal instead of implementing transactions again. Keep its handle in the callback context, copy returned bytes into the read callback buffer after checking capacity, free the SDK buffer, and close the journal after freeing the vault. `custos_has_sqlite` reports whether that adapter was compiled in.
 
-`aven_crypto_prepare` returns an inert prepared handle. Export its kit and ID, save/read back the kit, then pass it to `aven_crypto_create`. Once confirmation succeeds, creation consumes the prepared enrollment even if a later backend step fails. Free the prepared handle afterward. On such a failure, load the existing journal and recover using its recorded ID; retain the kit.
+`custos_prepare` returns an inert prepared handle. Export its kit and ID, save/read back the kit, then pass it to `custos_create`. Once confirmation succeeds, creation consumes the prepared enrollment even if a later backend step fails. Free the prepared handle afterward. On such a failure, load the existing journal and recover using its recorded ID; retain the kit.
 
-`aven_crypto_prepare_for_id` is additive to ABI 1. Supply an independently selected 16-byte vault ID and policy 1 for explicit application-secret enrollment or 2 for device-only enrollment. Policy 2 requires NULL/zero secret input and real key-store callbacks; it creates and authenticates a fresh device key before returning. `aven_crypto_validate_application_secret` exposes the matching UI validation. Existing `aven_crypto_prepare` keeps its strong default. No legacy key-adoption API exists.
+`custos_prepare_for_id` is additive to ABI 1. Supply an independently selected 16-byte vault ID and policy 1 for explicit application-secret enrollment or 2 for device-only enrollment. Policy 2 requires NULL/zero secret input and real key-store callbacks; it creates and authenticates a fresh device key before returning. `custos_validate_application_secret` exposes the matching UI validation. Existing `custos_prepare` keeps its strong default. No legacy key-adoption API exists.
 
-All returned buffers use the SDK allocator. Initialize each output as `{NULL, 0}`, copy only what the host needs, then call `aven_crypto_buffer_free`. It wipes the allocation and clears the output object. Wipe any host copies of passwords and kits too. Input strings are exact UTF-8 bytes; the SDK performs no Unicode normalization or trimming. Apply no new normalization on a later unlock.
+All returned buffers use the SDK allocator. Initialize each output as `{NULL, 0}`, copy only what the host needs, then call `custos_buffer_free`. It wipes the allocation and clears the output object. Wipe any host copies of passwords and kits too. Input strings are exact UTF-8 bytes; the SDK performs no Unicode normalization or trimming. Apply no new normalization on a later unlock.
 
-`aven_crypto_command` handles the operation codes in the header. Password change uses the current password as `secret` and the new password as `auxiliary`. Migration takes a 16-byte adapter-registered source ID as `auxiliary`. Unlock returns an absolute UTF-8 mount path. Device enrollment returns its 16-byte entry ID. Other successful commands return an empty buffer.
+`custos_command` handles the operation codes in the header. Password change uses the current password as `secret` and the new password as `auxiliary`. Migration takes a 16-byte adapter-registered source ID as `auxiliary`. Unlock returns an absolute UTF-8 mount path. Device enrollment returns its 16-byte entry ID. Other successful commands return an empty buffer.
 
-`AVEN_AUTHENTICATE` (13) and `AVEN_AUTHENTICATE_DEVICE` (14) check a fresh credential against an already-Unlocked vault. They verify envelope and record integrity and compare the recovered root with the retained session root. They return no mount/grant and do not mutate status, journal or backend. Wrong/cancelled credentials leave the existing session unchanged. Use them for privileged host actions such as removing protection; an existing unlocked session does not prove a newly supplied secret. Locked/recovery/sealing states refuse this operation.
+`CUSTOS_AUTHENTICATE` (13) and `CUSTOS_AUTHENTICATE_DEVICE` (14) check a fresh credential against an already-Unlocked vault. They verify envelope and record integrity and compare the recovered root with the retained session root. They return no mount/grant and do not mutate status, journal or backend. Wrong/cancelled credentials leave the existing session unchanged. Use them for privileged host actions such as removing protection; an existing unlocked session does not prove a newly supplied secret. Locked/recovery/sealing states refuse this operation.
 
 Application-policy credential commands are additive to ABI 1:
 
 | Command | `secret` | `auxiliary` | Result |
 | --- | --- | --- | --- |
-| `AVEN_CHANGE_APPLICATION_PASSWORD` (15) | Current password | New password | Replace the password using the application policy |
-| `AVEN_SET_APPLICATION_PASSWORD_DEVICE` (16) | New password | Empty | Authenticate through the device key and replace device custody with a password |
-| `AVEN_SET_DEVICE_AUTHENTICATION` (17) | Current password | Empty | Replace the password with a freshly stored and read-back device key |
-| `AVEN_RECOVER_APPLICATION_WITH_KIT` (18) | New password | Saved kit | Reconcile pending work and reset the password using the application policy |
+| `CUSTOS_CHANGE_APPLICATION_PASSWORD` (15) | Current password | New password | Replace the password using the application policy |
+| `CUSTOS_SET_APPLICATION_PASSWORD_DEVICE` (16) | New password | Empty | Authenticate through the device key and replace device custody with a password |
+| `CUSTOS_SET_DEVICE_AUTHENTICATION` (17) | Current password | Empty | Replace the password with a freshly stored and read-back device key |
+| `CUSTOS_RECOVER_APPLICATION_WITH_KIT` (18) | New password | Saved kit | Reconcile pending work and reset the password using the application policy |
 
-For damaged credential metadata, use `aven_crypto_restore_application` with the saved kit. These operations preserve the root and backend key. `aven_crypto_authentication_policy` only hints which form to display; its result is unauthenticated. The host must authenticate before committing its own credential-method metadata. Envelope versions 1/2, journal version 1, and kit version 1 retain their existing encodings.
+For damaged credential metadata, use `custos_restore_application` with the saved kit. These operations preserve the root and backend key. `custos_authentication_policy` only hints which form to display; its result is unauthenticated. The host must authenticate before committing its own credential-method metadata. Envelope versions 1/2, journal version 1, and kit version 1 retain their existing encodings.
 
 Errors are numeric and do not return secrets or raw OS diagnostics. Keep detailed adapter diagnostics in a separate, redacted host error channel. After an error, inspect the vault status. Code 255 means a caught Rust panic; discard the handle, drain any consumers and recover through a fresh handle. Invalid pointers, concurrent use, buffer overruns or a C++ exception crossing the C boundary are caller bugs and cannot be made safe by that panic handler.
 
@@ -124,9 +124,9 @@ The compiled [C fixture](../examples/c_smoke.c) exercises the actual exported fu
 
 ## Swift and Objective-C
 
-Use the C ABI, not Rust's internal layouts. [module.modulemap](../include/module.modulemap) exposes `CAvenCrypto`; [swift_smoke.swift](../examples/swift_smoke.swift) is a small import/ownership check. A Swift owner should keep the opaque handle, callbacks and context together, dispatch operations on a dedicated serial queue, and convert successful mount paths to file URLs only after the platform adapter has validated them.
+Use the C ABI, not Rust's internal layouts. [module.modulemap](../include/module.modulemap) exposes `CCustos`; [swift_smoke.swift](../examples/swift_smoke.swift) is a small import/ownership check. A Swift owner should keep the opaque handle, callbacks and context together, dispatch operations on a dedicated serial queue, and convert successful mount paths to file URLs only after the platform adapter has validated them.
 
-The bundled `AvenCryptoMac` package provides the serialized owner, APFS storage, and Secure Enclave credentials. `MacVault.prepare(secret:passwordFallback:authentication:)` selects password-only, presence with password fallback, or presence-only access. It returns a kit to save and read back before `create(savedRecovery:)`. Supply a fresh, unevaluated `LAContext` for each presence operation. `unlock` returns the adapter-validated `VaultMount`. See [macOS setup](macos.md) for mode selection, paths, signing, and removal ordering.
+The bundled `CustosMac` package provides the serialized owner, APFS storage, and Secure Enclave credentials. `MacVault.prepare(secret:passwordFallback:authentication:)` selects password-only, presence with password fallback, or presence-only access. It returns a kit to save and read back before `create(savedRecovery:)`. Supply a fresh, unevaluated `LAContext` for each presence operation. `unlock` returns the adapter-validated `VaultMount`. See [macOS setup](macos.md) for mode selection, paths, signing, and removal ordering.
 
 Swift strings and `Data` may copy their storage. Keep password and recovery buffers short-lived and avoid logging interpolation, UI restoration, pasteboard copying or automatic state persistence. The SDK can wipe its own copies, not Swift's hidden copies. Objective-C/C++ shims can help control the lifetime of adapter secrets and callbacks.
 
@@ -149,3 +149,5 @@ versioned backend-key encoding. Package and test the native dependencies for eac
 ## Contributing
 
 See [development checks and verification](testing.md) for test commands and revision-specific results. [Sources and provenance](provenance.md) records the public references and first-party code used by the SDK.
+
+When updating an existing integration, follow the [Custos naming and compatibility notes](formats.md#custos-name-and-compatibility). Build and package the library and native bindings from the same source revision.

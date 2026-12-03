@@ -1,12 +1,12 @@
-#ifndef AVEN_CRYPTO_WINDOWS_HARDWARE_H_
-#define AVEN_CRYPTO_WINDOWS_HARDWARE_H_
+#ifndef CUSTOS_WINDOWS_HARDWARE_H_
+#define CUSTOS_WINDOWS_HARDWARE_H_
 #include <windows.h>
 #include <array>
 #include <span>
 #include <string>
-#include "aven_crypto_windows_client.h"
+#include "custos_windows_client.h"
 
-namespace aven::crypto::windows {
+namespace custos::windows {
 // Keep this object alive past Client on the vault's serialized worker. Client
 // supplies guarded retry storage through its admitted dynamic SDK module.
 // TPM policy is mandatory; unsupported providers fail closed.
@@ -28,5 +28,5 @@ class HardwareKeys {
   const std::array<uint8_t, 16> vault_;
   HWND window_;
 };
-}  // namespace aven::crypto::windows
+}  // namespace custos::windows
 #endif

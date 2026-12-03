@@ -1,10 +1,10 @@
-#include "aven_crypto_windows_hardware.h"
+#include "custos_windows_hardware.h"
 
 #include <array>
 #include <cstdio>
 
 int main() {
-  using namespace aven::crypto::windows;
+  using namespace custos::windows;
   // One v2 synthetic, single-use slot; preserve the failed v1 slot unchanged.
   const std::array<uint8_t, 16> vault{0x4e, 0x77, 0x92, 0x51, 0xb1, 0xe6,
                                       0x44, 0x2e, 0x91, 0xd2, 0x3c, 0xa4,
@@ -20,11 +20,11 @@ int main() {
   const auto stored =
       callbacks.key(callbacks.context, 2, 1, slot.data(), source.data());
   const auto loaded =
-      stored == AVEN_OK
+      stored == CUSTOS_OK
           ? callbacks.key(callbacks.context, 1, 1, slot.data(), restored.data())
-          : AVEN_STATE_ERROR;
+          : CUSTOS_STATE_ERROR;
   const bool match =
-      stored == AVEN_OK && loaded == AVEN_OK && source == restored;
+      stored == CUSTOS_OK && loaded == CUSTOS_OK && source == restored;
   SecureZeroMemory(restored.data(), restored.size());
   auto missing_slot = slot;
   missing_slot.back() = 0x72;
@@ -33,10 +33,10 @@ int main() {
       callbacks.context, 1, 1, missing_slot.data(), missing_output.data());
   const bool unchanged = missing_output == std::array<uint8_t, 32>{};
   const auto reread =
-      stored == AVEN_OK
+      stored == CUSTOS_OK
           ? callbacks.key(callbacks.context, 1, 1, slot.data(), restored.data())
-          : AVEN_STATE_ERROR;
-  const bool reread_match = reread == AVEN_OK && source == restored;
+          : CUSTOS_STATE_ERROR;
+  const bool reread_match = reread == CUSTOS_OK && source == restored;
   SecureZeroMemory(source.data(), source.size());
   SecureZeroMemory(restored.data(), restored.size());
   SecureZeroMemory(missing_output.data(), missing_output.size());
@@ -47,5 +47,5 @@ int main() {
       static_cast<unsigned>(match), static_cast<unsigned>(missing),
       static_cast<unsigned>(unchanged), static_cast<unsigned>(reread),
       static_cast<unsigned>(reread_match));
-  return match && missing != AVEN_OK && unchanged && reread_match ? 0 : 1;
+  return match && missing != CUSTOS_OK && unchanged && reread_match ? 0 : 1;
 }
