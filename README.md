@@ -1,78 +1,92 @@
-# aven-crypto
+# Crypto
 
-A Rust SDK for password-protected desktop vaults. It owns key management, authentication policy, recovery metadata and the lock/unlock state machine. A platform adapter supplies the encrypted filesystem and OS credential storage. The application closes its own databases and other consumers before sealing.
+Crypto adds encrypted vaults to desktop applications on macOS, Windows, and Linux. A vault holds the files that belong together: documents and attachments, a database and its indexes, or an entire project workspace. Users unlock it when they need their data and lock it when they are done.
 
-The intended stack is:
+Crypto handles the security around that workflow: protecting keys, checking credentials, recording interrupted operations, and recovering access when a password or device is lost. Applications use the same vault model across platforms, with native storage and key protection underneath.
+
+## Why Crypto exists
+
+Encrypting files is only part of keeping application data safe. An application also needs to know when it can open those files, how to close them without losing writes, and what to do when a crash interrupts a password change or an unlock. Losing access to intact data is a failure too.
+
+Crypto brings these operations together. Credentials can change without rewriting the encrypted data. A recovery kit provides a way back in without the original password or computer. Interrupted work keeps its recovery information so the application can resume it.
+
+## Where it fits
+
+Use Crypto when a dataset needs its own locked state:
+
+- Notes and document apps can keep attachments, search indexes, and autosaves in the same vault.
+- Database apps can protect a database together with its transaction journals and supporting files.
+- Editors and development tools can give each project a separate encrypted workspace.
+- Media libraries and archive tools can protect local collections with an independent recovery route.
+
+While unlocked, a vault provides a filesystem path that the application can use with its existing file and database tools. The application chooses what belongs inside it and closes those files before locking. Temporary files, exports, and other copies written elsewhere need their own protection. While unlocked, files are accessible to processes allowed by the OS; Crypto does not isolate them from a compromised application or operating system.
+
+## How a vault works
 
 ```text
-Aven or another desktop application
-    aven-crypto: vault API, keys, lifecycle, recovery journal, migration
-        storage adapter                 credential adapter
-        APFS / cppcryptfs / gocryptfs    Keychain / native credentials / Secret Service
+Your application
+    UI, documents, databases, background work
+                        |
+                      Crypto
+    credentials, keys, lock state, recovery records
+                        |
+             Native platform adapters
+    encrypted filesystem + protected device keys
 ```
 
-**This is an initial SDK implementation, not a production-qualified encrypted filesystem.** The shared coordinator, key formats, SQLite journal and C ABI are implemented. Native storage and credential adapters are integration work; none is bundled here. APFS and cppcryptfs come from Aven's existing architecture. gocryptfs and Secret Service are proposed Linux adapter choices for this SDK. See [verification](docs/testing.md) for what has actually run.
+Each vault gets a random root key. Crypto derives separate keys for storage and for authenticating its own metadata. The user's password or device credential protects access to that root; it is not the filesystem's encryption key. Changing a password replaces that protection while keeping the data key and recovery kit intact.
 
-## Recovery comes first
+Unlocking checks the credential, authenticates the vault's metadata, and verifies the encrypted mount before returning access. When locking, the application first stops new work and closes its files and databases. Crypto reports the vault as locked only after storage has flushed its writes, unmounted, and saved the completion record.
 
-Each vault has a random root key. Changing a password rewraps that key; it does not change the backend unlock key or rewrite the user's files. Enrollment produces an offline recovery kit, and the caller must read it back before the SDK will create storage. The kit can rebuild lost password/device key metadata without the old machine's credential store.
+On restart, Crypto reconciles the actual storage with its recorded operation before granting access. A saved "locked" label or a missing mount path is not enough. If a resource is busy or its identity is uncertain, the operation stops and preserves the data for recovery.
 
-That is a specific guarantee with limits. Recovery still needs intact ciphertext and the storage backend's essential format metadata. A recovery kit cannot repair a destroyed APFS container or missing gocryptfs filesystem configuration. Back up those artifacts too. The kit is itself a secret that grants access to the vault; keep it separately from the vault and ordinary logs.
+## How Crypto protects access
 
-Interrupted operations leave durable intent and remain retryable. Migration retains its source until the caller explicitly requests retirement after the destination has been verified and activated. A failed cleanup does not take a working vault away from the user.
+Device-bound vaults require a hardware-protected secret for every normal unlock. A password alone cannot open a copy of the vault on another computer. Password fallback uses its own hardware-protected secret, so enabling it keeps that device binding.
 
-## Start here
+On platforms that support authenticated key use, applications can offer OS authentication with password fallback, OS authentication alone, or password-only access bound to the device. OS authentication may allow a fingerprint, an OS PIN, or the system password, depending on the selected policy and hardware. Crypto reports which methods are available and refuses unsupported policies instead of silently switching to weaker protection.
 
-- [Integration guide](docs/integration.md): Rust, Swift and C/C++, ownership, threading and lock ordering.
-- [Adapter contract](docs/adapters.md): the promises a storage or credential adapter must actually keep.
-- [Recovery guide](docs/recovery.md): normal retries, damaged metadata, backups and migration.
-- [Threat model](SECURITY.md): what this library protects and what it cannot promise.
-- [Formats](docs/formats.md): persisted v1 formats, authentication and compatibility rules.
-- [Tests and platform status](docs/testing.md): local evidence, CI and outstanding native checks.
-- [Sources and provenance](docs/provenance.md), [dependency inventory](THIRD_PARTY.md).
+Failed attempts receive increasing delays that survive application restarts. With a fallback enrolled, repeated OS-authentication failures require the application password. These delays protect attempts made through the application. Hardware binding protects against guessing from copied vault files; the two serve different purposes.
 
-## Build
+Crypto uses Argon2id for password derivation, HKDF-SHA256 for separate key purposes, XChaCha20-Poly1305 to encrypt and authenticate wrapped keys, and HMAC-SHA256 to authenticate its key and operation metadata. The selected filesystem provides encryption and any integrity protection for file contents. See the [security model](SECURITY.md) for the protection boundaries.
 
-Use Rust 1.89 or newer and a C compiler for bundled SQLite. Development checks currently use Rust 1.96.0.
+Portable password vaults are also available for applications that choose access without a hardware dependency. Their copied key metadata can be attacked by guessing passwords offline, so they need a strong password. Crypto does not select this mode automatically when hardware is unavailable.
 
-```sh
-cargo build --release --locked
-cargo test --release --locked
-cargo clippy --locked --all-targets --all-features -- -D warnings
-cargo fmt --check
-```
+## Security on each platform
 
-The default `sqlite` feature supplies `SqliteJournal`, a small transactional store for SDK metadata. It does not store or encrypt browser profiles. Use `--no-default-features` if the host supplies a `Journal`; that build uses pure Rust dependencies.
+| Platform | Encrypted storage | Device key protection and authentication |
+| --- | --- | --- |
+| macOS | Encrypted APFS disk image | Secure Enclave protects device keys; Keychain stores protected key material. Supported policies allow Touch ID or OS authentication, with an optional application-password fallback. |
+| Windows | cppcryptfs with Dokany | TPM-backed keys protect password access; Credential Manager stores the encrypted wrapping secrets. Windows Hello is not currently a supported unlock option. |
+| Linux | gocryptfs with FUSE | TPM2-TSS binds password access to the machine's TPM. The bundled adapter does not provide biometric unlock. |
 
-Cargo produces an `rlib`, a static library and a dynamic library. The C entry points are declared in [include/aven_crypto.h](include/aven_crypto.h). The formats and ABI are versioned, but the Rust API is still at 0.1 and may change before a stable release.
+The shared vault and recovery model stays the same, but hardware availability, native dependencies, and storage portability differ. The [platform guide](docs/platforms.md) explains how to choose and package an adapter.
 
-## Create a vault
+## Recovery is part of creating a vault
 
-This example leaves storage and UI decisions with the host. The save callback must write the kit to the user's chosen recovery destination and return bytes read from that destination.
+Before a vault can be created, the application must save its recovery kit, read it back, and confirm that it matches. The kit can restore access after a forgotten password, lost device credential, or damaged key metadata. It can also bind an intact vault to a new computer's hardware.
 
-```rust
-use aven_crypto::{Backend, Journal, PreparedVault, Result, Vault};
+Keep the kit separately from a complete backup of the vault. Recovery needs both the encrypted files and their essential filesystem metadata. The kit cannot repair destroyed data or replace a missing filesystem configuration. Anyone with the kit and those storage files can recover the vault, so treat the kit as a secret.
 
-fn create<J: Journal, B: Backend>(
-    journal: J,
-    backend: B,
-    password: &str,
-    save_and_read_back: impl FnOnce(&[u8]) -> Result<Vec<u8>>,
-) -> Result<Vault<J, B>> {
-    let mut prepared = PreparedVault::new(password)?;
-    let kit = prepared.recovery_kit()?;
-    let saved = zeroize::Zeroizing::new(save_and_read_back(&kit)?);
-    prepared.confirm_recovery(&saved)?;
-    prepared.create(journal, backend)
-}
-```
+Moving computers also requires a compatible storage backend. A recovery kit does not convert an APFS image into a Windows or Linux filesystem. Crypto's bundled adapters do not provide a universal export/import package; applications must handle that transfer and verify the restored data before retiring the original. The [recovery guide](docs/recovery.md) covers backups, device replacement, and interrupted operations.
 
-A newly created vault is locked. Unlock returns the adapter's verified mount path. Start application consumers only after that call succeeds. For locking, call `begin_lock`, stop accepting new work, drain the consumers, and call `finish_lock`. Only `Status::Locked` means the adapter confirmed sealing. Dropping a handle does not count as sealing.
+## Getting started
 
-The [C fixture](examples/c_smoke.c) runs through enrollment, device unlock, a password change, seal retry and recovery after metadata loss. Its memory backend is deliberately a test double, not an encryption adapter.
+Choose the adapter for your application: [macOS](docs/macos.md), [Windows](windows/README.md), or [Linux](linux/README.md). Then follow the [integration guide](docs/integration.md) to build the library, create a vault, save its recovery kit, and connect unlock and lock to your application's lifecycle.
+
+Crypto is written in Rust, with a C interface for other languages and a Swift package for macOS. The crate and repository are named `aven-crypto`.
+
+## Guides and reference
+
+- [Integration](docs/integration.md): build setup, language bindings, and the vault lifecycle.
+- [Authentication](docs/hardware-authentication.md): credential modes, fallback, and unlock delays.
+- [Platform differences](docs/platforms.md): native dependencies, permissions, and compatibility.
+- [Recovery](docs/recovery.md): backup contents, lost credentials, and moving computers.
+- [Security model](SECURITY.md): what Crypto protects and what the application must protect.
+- [Adapter contract](docs/adapters.md): connecting another storage or credential backend.
+- [Format reference](docs/formats.md): stored keys, journals, and recovery kits.
+- [Dependencies and licenses](THIRD_PARTY.md): components used by the library and native adapters.
 
 ## License
 
-The SDK is available under MIT or Apache-2.0, at your option. Dependencies retain their own licenses. No APFS implementation, filesystem driver, cppcryptfs/gocryptfs source, or vendor SDK is redistributed here. Linking or shipping those components needs a separate license review.
-
-Nothing in this repository is a security audit or a promise that data loss is impossible. See the named recovery assumptions and tests before integrating it with real user data.
+Crypto is available under MIT or Apache-2.0, at your option. Native filesystem dependencies retain their own licenses and packaging requirements.

@@ -76,3 +76,7 @@ The SDK uses RustCrypto for cryptographic operations and bundled SQLite for its 
 | [zmij](https://crates.io/crates/zmij/1.0.23) | 1.0.23 | MIT |
 
 The first local dependency-advisory check used cargo-audit 0.23.0 and RustSec commit `3eebb903ba6c43f60c57dc0e15fa61eef06231d1` (database updated 28 November 2026). It reported no known vulnerabilities and no advisory warnings for the lockfile. This is a dated dependency check, not an audit of the SDK or clearance for a future release.
+
+## Optional native hardware dependencies
+
+The Linux credential adapter links [TPM2-TSS](https://github.com/tpm2-software/tpm2-tss), whose project license is BSD-2-Clause. Its test fixture uses [swtpm](https://github.com/stefanberger/swtpm) under BSD-3-Clause; these emulator tools are test dependencies, not a production fallback. Preserve the notices for the exact packages shipped. macOS uses system CryptoKit/Security/LocalAuthentication frameworks; Windows uses system CNG and Credential Manager APIs. These native dependencies are separate from the Rust crate dependencies above.

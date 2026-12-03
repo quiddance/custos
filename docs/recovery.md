@@ -1,43 +1,73 @@
 # Recovering a vault
 
-Preserve the encrypted data, backend configuration, current journal, SQLite rollback journal if present, and predecessor before attempting repair. Use copies for manual investigation. Never “fix” an error by generating a new key over an existing container.
+A recovery kit restores access to a vault without the original password or device key. It contains the secret needed to recover the vault's encryption root. It is separate from the encrypted data backup, and both are needed after a computer is lost.
 
-## A normal interrupted operation
+## Save a kit when creating the vault
 
-Load the vault by its expected ID. The initial status is `RecoveryRequired`. Stop or drain any application consumers from the previous attempt, then call `recover(password)` or `recover_device(key_store)`. If the password is lost, `recover_with_kit(kit, new_password)` preserves the authenticated pending operation while installing a new password. The SDK reloads current metadata, verifies the envelope and journal, and asks the adapter to reconcile the actual storage. It does not trust a saved `Open` or `Locked` label.
+1. Ask the user to choose a trusted recovery destination outside the vault.
+2. Save the kit, flush the write, and read the bytes back from that destination.
+3. Pass those bytes to Crypto's recovery confirmation step before creating storage.
+4. Keep the kit away from ordinary vault backups, logs, and application state restoration.
 
-An unfinished creation resumes using the original key and operation ID. A prepared migration keeps its source; a migration with committed publication intent resumes destination activation. Recovery leaves the vault locked. Unlock it normally after reconciliation succeeds.
+The kit's checksum detects accidental damage. Import also checks the expected vault ID. Anyone who has the kit and the required storage files can recover access, so the kit needs the same care as a password. Password changes do not revoke an existing kit.
 
-If recovery reports a busy or ambiguous resource, preserve the state and fix that condition. Retrying is supported. Do not bypass ownership checks to make a stale mount disappear. The platform adapter needs a verified alternative recovery route when its old alias is unusable.
+## What to back up
 
-## An error during password change
+Keep the encrypted files, essential filesystem configuration, Crypto's metadata database, native adapter records, and protected credential blobs together. Include any SQLite rollback journal when preserving files after an interrupted write. Use a coordinated backup or close the vault and database before copying; an ordinary copy of a live database can be inconsistent.
 
-A commit can succeed even when the caller sees an I/O error. Reload the current record rather than assuming the old or new password is authoritative. The UI may offer explicit attempts with the old or new password; the SDK does not silently fall back. The backend key remains the same in either committed outcome.
+APFS needs its intact container metadata. gocryptfs and cppcryptfs need their filesystem configuration as well as ciphertext. Crypto's kit recovers its own root key; it does not contain a replacement filesystem configuration or damaged file contents.
 
-If neither credential works, use the offline recovery kit. The retained predecessor can help diagnose or recover a particular valid state, but selecting it is an explicit restoration decision with rollback implications. Never overwrite the newer record merely because an older password works.
+## Choose the recovery path
 
-## Lost password or key metadata
+| Situation | What the application should do |
+| --- | --- |
+| The application stopped during unlock or lock | Reload, drain any remaining consumers, and reconcile the recorded operation with a valid credential. |
+| OS authentication is unavailable, but a password fallback was enrolled | Offer the password on the original device. It still needs that device's hardware key. |
+| The password is forgotten or the hardware key is lost | Use the saved kit to enroll a new credential on supported hardware. |
+| Credential metadata or retry records are missing or damaged | Use the explicit kit-recovery API for the vault's authentication format. Keep the original files. |
+| The computer is lost or replaced | Restore a complete backup on a compatible backend, then use the kit to bind new credentials. |
+| Essential filesystem metadata or ciphertext is damaged | Restore an intact backup. The kit alone cannot repair it. |
 
-Import the saved kit with `RecoveryKit::import(bytes, expected_id)`, then call `Vault::restore` with a new password, the journal and a backend adapter. The adapter must verify that the derived key opens the existing encrypted storage before replacement metadata is published. Restoration keeps existing journal bytes as the transactional predecessor and removes device enrollment from the new envelope.
+Preserve the current files and use copies for manual investigation. Creating a new vault over an existing container is not a repair operation.
 
-A valid future format is refused, including when it contains fields or states this version does not understand. A valid record with creation or migration work pending is also refused by this reset path; use `recover_with_kit` for intact authenticated intent, or an adapter-specific repair that preserves the operation instead. Structurally damaged metadata can be replaced only after backend verification. The adapter must inspect its own durable intent and refuse uncertain creation/migration state rather than guessing from the fresh SDK record.
+## Interrupted operations
 
-If the SQLite database itself cannot be read, restore a verified database backup or use a separate new journal location while preserving the damaged original. The kit cannot repair SQLite pages. Recreating the journal does not authorize replacing any backend files.
+`Vault::load(expected_id, journal, backend)` starts in `RecoveryRequired`, even when the journal records a locked vault. Stop or drain consumers from the previous attempt before recovery.
 
-The kit's checksum catches accidental damage and the expected ID prevents selecting a different vault by mistake. The checksum is not authentication against someone who can replace the kit. Keep it in a trusted recovery destination.
+For device-bound vaults, `recover_hardware` reconciles storage and leaves it locked; `recover_and_unlock_hardware` reconciles and opens it with one credential request. Portable vaults use `recover(password)` or `recover_device(key_store)`, followed by normal unlock. A successful recovery verifies the credential, authenticates the operation record, and reconciles the actual backend state.
 
-## Lost machine or damaged backend metadata
+An unfinished creation resumes with its original key and operation ID. An unfinished migration retains its source, and committed publication resumes destination activation. A busy or ambiguous resource stops recovery while preserving state. Resolve the conflict and retry the same operation.
 
-Restore the ciphertext and all required backend metadata from an independent backup, and recover with the kit. The password envelope is portable. Filesystem containers may not be: an APFS image is not a cppcryptfs vault. Recover on a compatible backend first, then migrate through verified adapters if needed.
+## Reset credentials with a kit
 
-If essential filesystem metadata is destroyed and no usable backup exists, the SDK key may be insufficient. Do not promise recovery from this case. Test backup restoration before the source becomes irreplaceable.
+For device-bound v3 vaults, use `recover_hardware_with_kit` when the current operation record is readable. It preserves pending creation or migration while enrolling new hardware and retry records. Use `restore_hardware` when credential metadata is damaged or missing. The destination hardware must support the selected mode. Both paths preserve the root and backend key.
+
+Portable v1/v2 vaults use `recover_with_kit` for a lost password with an intact record, or `Vault::restore` for lost credential metadata. Choose `recover_application_with_kit` or `restore_application` when explicitly using the shorter application-password policy. Do not use these portable methods to reset a hardware-bound vault; recognized v3 metadata is refused. If metadata is damaged, the application must retain the choice of the hardware recovery path.
+
+Before publishing replacement metadata, the storage adapter must prove that the recovered key opens the existing encrypted storage. Unsupported future formats remain untouched. Pending operations must keep their recorded intent; a generic metadata reset cannot replace unfinished creation or migration.
+
+If SQLite itself is unreadable, restore a verified database backup or supply a separate new journal while preserving the damaged original. This does not authorize replacing backend files. Keep old hardware slots and recovery evidence whenever a commit's outcome is uncertain.
+
+## Moving to another computer
+
+Restore the complete encrypted backup and use the recovery kit to enroll credentials on the new device. The old hardware keys cannot supply normal unlock on the new computer. The user may choose the same password during re-enrollment; the kit authorizes that change.
+
+The destination needs a compatible storage backend and the same backend-key encoding. Crypto's key metadata and recovery kits are portable, but an APFS image cannot be opened by gocryptfs or cppcryptfs. See [platform differences](platforms.md#what-can-move-between-machines).
+
+The bundled adapters do not provide a universal migration package or cross-backend import. To offer that workflow, the application must copy through compatible backends, preserve required file metadata, and verify that the destination opens with its recovery material. Keep the original until the destination and its independent backup have been verified.
+
+## When a credential change reports an error
+
+A write can reach disk even when its caller receives an I/O error. Reload the current record instead of assuming the old or new credential is authoritative. The UI may offer explicit attempts with either password; Crypto does not silently try an old record. The data key stays the same in either committed outcome.
+
+If neither credential works, use the kit. A retained predecessor can assist an explicit restoration, but selecting an older state has rollback consequences. Do not overwrite a newer record merely because an old password works.
 
 ## Migration cleanup
 
-`migrate` copies and verifies before it records publication intent. After destination activation, source retirement remains a separate explicit call. Until then, the old source can contain plaintext and needs its own protection.
+For a backend that implements the migration contract, `migrate` copies and verifies before recording publication intent. Activation selects the verified destination. Retiring the source is a separate explicit call, so a cleanup failure leaves the working destination available. The retained source may contain plaintext and still needs protection.
 
-A retirement failure leaves the working vault available. If source deletion succeeded but the final journal commit failed, the adapter must recognize its own durable retirement evidence on retry. It must not require a deleted file to prove the identity it should have recorded before deletion. The SDK clears migration state only after that adapter step succeeds.
+On retry after source removal, the adapter uses its durable retirement evidence. Crypto clears migration state only after that step succeeds. A missing source path alone is not evidence that the intended source was safely retired.
 
-## What to show the user
+## Recovery in the UI
 
-Distinguish access revoked, sealing in progress, sealed, and recovery needed. A mount-path error is not evidence that their files are gone. Keep diagnostics actionable: an unavailable provider, busy profile, rejected credential or missing recovery artifact leads to a different next step. Avoid offering a destructive reset as the default response to an unlock failure.
+Distinguish access revoked, sealing in progress, locked, and recovery needed. Explain the next action: close a busy resource, install a missing provider, try a different enrolled credential, or select a kit and backup. An unlock error does not mean the files are gone. Preserve the user's data and recovery choices instead of offering destructive reset as the default action.

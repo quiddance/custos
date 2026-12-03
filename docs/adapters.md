@@ -1,6 +1,6 @@
 # Adapter contract
 
-An adapter is trusted code with access to secrets and filesystem state. Implement these promises against the actual OS and storage engine before connecting a real profile. Returning `Ok` from a stub only tests the coordinator.
+Use an adapter to connect Crypto to a storage engine or credential provider. The adapter owns native resources and verifies their identity; Crypto coordinates authentication and durable state changes. The contracts below define what each operation must complete before returning success.
 
 ## Storage backend
 
@@ -22,7 +22,7 @@ Unsupported migration methods return `Unavailable`; they must not pretend to suc
 
 Normal shutdown and process death are different paths. The application drains live consumers before `seal`. A guardian or equivalent crash owner must handle parent death without losing the identities needed for later recovery. A job object's termination or a forced detach does not prove that data was durable. Report the uncertainty, preserve the ciphertext and allow a later verified recovery attempt.
 
-Do not require an old mount alias to remain accessible forever to recover intact storage. A backend can offer an isolated recovery mount at a fresh, owned location after proving the old owner is gone. It must still refuse ambiguous live resources. This is where the reported Windows alias failure needs a native test; the shared coordinator cannot repair a reparse point itself.
+Do not require an old mount alias to remain accessible forever to recover intact storage. A backend can offer an isolated recovery mount at a fresh, owned location after proving the old owner is gone. It must still refuse ambiguous live resources. On Windows, test recovery after a mount alias becomes unusable. The shared coordinator cannot repair a reparse point itself.
 
 ## Backend key and filesystem metadata
 
@@ -34,11 +34,19 @@ Before retiring a migration source, verify both ordinary opening and recovery op
 
 ## Credential store
 
-`KeyStore::store_new` creates a new opaque ID and refuses replacement. Persist the 32-byte key with the intended OS access policy, then return success. `load` enforces that same policy and returns the stored key. A separate biometric “yes” response must not unlock a plaintext key stored elsewhere without equivalent protection.
+`KeyStore::store_new` creates a new opaque ID and refuses replacement. Persist the 32-byte key with the intended OS access policy, then return success. `load` enforces that same policy and returns the stored key. A separate biometric "yes" response must not unlock a plaintext key stored elsewhere without equivalent protection.
 
-Keep cancellation, unavailable credentials, a changed OS enrollment and a missing key as distinct host diagnostics. The SDK treats all as failed unlock attempts and keeps password/recovery routes available. It does not fall back to a weaker device policy or enroll a replacement automatically.
+Keep cancellation, unavailable credentials, a changed OS enrollment and a missing key as distinct host diagnostics. The SDK refuses the unlock and preserves the existing credential metadata. A password route remains available only if one was enrolled; the offline kit is required when no normal route still works. It does not fall back to a weaker device policy or enroll a replacement automatically.
 
-For macOS, implement Keychain access and any LocalAuthentication binding. For Windows, choose a reviewed DPAPI/credential or Windows Hello key-custody design and document what authenticates key release. DPAPI under the current user is not automatically biometric authentication. Linux Secret Service availability and its user-presence properties vary by desktop; advertise only the capabilities tested by the adapter.
+`KeyStore` supports the portable v1/v2 device route. New hardware-bound integrations use `HardwareKeyStore` below. The bundled macOS facade uses Secure Enclave protection; Windows and Linux provide TPM-bound password routes. Secret Service is not a bundled credential adapter and does not by itself provide hardware-bound authentication. See [platform differences](platforms.md) when selecting a provider.
+
+## Hardware credentials and retry storage
+
+`HardwareKeyStore` is separate from the legacy `KeyStore`. Its capabilities distinguish unprompted device custody, biometric-only key use and OS user presence. Every successful read must use the enrolled hardware protector and policy. Its secret may exist transiently in the process; its hardware private key must not be exportable or silently replaced by software.
+
+`RetryJournal` performs durable CAS on bounded per-epoch records. The core initializes new epochs only during enrollment or authenticated recovery, reserves before calling the hardware adapter, and reports cooldown/fallback state. Adapters must distinguish authentication failure (12), cancellation (4), unavailable hardware (5), and OS lockout (22). Missing retry state is error 23. Trigger OS authentication inside the counted key operation, not in an earlier UI check.
+
+The [hardware guide](hardware-authentication.md) documents the bundled Secure Enclave, Windows TPM and Linux TPM2-TSS implementations and their current limits.
 
 ## Journal
 
@@ -48,7 +56,7 @@ An error may mean the replacement reached storage. After such an error, the SDK 
 
 `SqliteJournal` supplies this contract for SDK metadata using a rollback journal, `synchronous=EXTRA` and `fullfsync=ON`. It checks its application/schema identity and refuses a future schema. It requires an absolute filesystem path, resolves trusted parent-directory aliases, refuses a symlink at the database leaf, and expects a trusted, private directory and a filesystem with working SQLite locking and flush semantics. Keep the database and any hot rollback journal together during recovery. Do not copy a live database with an ordinary file copy and call it a verified backup.
 
-The predecessor is bounded retention, not a full backup history. Credential revocation cannot invalidate already copied envelopes or recovery kits. The SDK never claims it can.
+The predecessor is bounded retention, not a full backup history. Credential revocation cannot invalidate already copied envelopes or recovery kits. Keep those copies in scope when designing credential revocation.
 
 ## Admission tests before a native adapter ships
 
