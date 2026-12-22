@@ -88,6 +88,14 @@ fn commit(
 pub(crate) fn initialize(store: &mut impl RetryJournal, epoch: Id) -> Result<()> {
     commit(store, epoch, None, &RetryState::empty(epoch, 0)).map(|_| ())
 }
+/// Only after verifying a recovery kit against the vault and its journal.
+pub(crate) fn reset_after_recovery(store: &mut impl RetryJournal, epoch: Id) -> Result<()> {
+    let old = store.read_retry(epoch)?;
+    if let Some(bytes) = &old {
+        RetryState::decode(bytes, epoch)?;
+    }
+    commit(store, epoch, old.as_deref(), &RetryState::empty(epoch, 0)).map(|_| ())
+}
 fn read(
     store: &mut impl RetryJournal,
     epoch: Id,

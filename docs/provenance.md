@@ -293,3 +293,7 @@ During read-only Windows VBS feasibility research, the SDK research chat encount
 ## Custos naming, 3 December 2026
 
 The package, modules, C API and native build inputs now use Custos, following the product naming requirement. This change uses only this repository's own source and its existing Aven callers. It preserves key derivation domains, credential identities, storage formats and recovery bytes. Earlier source identities and verification records above retain their original names.
+
+## 2026-12-22 · macOS portable enrollment
+
+The requirement was explicit password enrollment without an available hardware protector. The Rust and Swift integration uses Custos b0bd399's password envelope, retry journal, APFS storage and guardian contracts. The new C fixture covers enrollment, reopening, cooldown, changes, missing state, kit recovery and hardware-route refusal. Swift tests cover validation and preparation without mounting. A native APFS lifecycle requires a separately signed host and guardian.

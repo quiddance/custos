@@ -173,6 +173,12 @@ impl Envelope {
     pub fn device_id(&self) -> Option<Id> {
         self.device.as_ref().map(|s| s.id)
     }
+    pub(crate) fn is_portable_password(&self) -> bool {
+        self.version == 1
+            && self.password.is_some()
+            && self.device.is_none()
+            && self.hardware.is_none()
+    }
     pub fn authentication_policy(&self) -> AuthenticationPolicy {
         if let Some(hardware) = &self.hardware {
             return match hardware.options.mode {
@@ -519,7 +525,7 @@ pub fn validate_application_secret(password: &str) -> Result<()> {
     }
     Ok(())
 }
-fn validate_new_password(password: &str) -> Result<()> {
+pub(crate) fn validate_new_password(password: &str) -> Result<()> {
     if password.len() > 1024
         || password.chars().count() < 12
         || password.trim().is_empty()
@@ -664,6 +670,7 @@ mod tests {
             }
         }
         let application = Envelope::new_application(vault, "123456", &root).unwrap();
+        assert!(!application.is_portable_password());
         assert!(application.open_device(&key).is_err());
         assert!(application.open_password("123456").unwrap().same(&root));
         let mut no_routes = serde_json::to_value(application).unwrap();

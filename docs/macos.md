@@ -41,13 +41,13 @@ Guardian disk-utility children use completion notifications, including when call
 
 ## Hardware credentials and retries
 
-The Mac facade enrolls only hardware-bound v3 modes through `prepare(secret:passwordFallback:authentication:)`. A password selects password-only; nil password plus a fallback selects Mac presence with password fallback; both nil select Mac presence only. Every normal route uses Secure Enclave-backed key custody; unsupported hardware never downgrades to software. See [hardware authentication](hardware-authentication.md) for credential modes and fallback behavior.
+By default, the Mac facade enrolls hardware-bound v3 modes through `prepare(secret:passwordFallback:authentication:)`. A password selects password-only; nil password plus a fallback selects Mac presence with password fallback; both nil select Mac presence only. Every normal route uses Secure Enclave-backed key custody; unsupported hardware never downgrades to software. See [hardware authentication](hardware-authentication.md) for credential modes and fallback behavior.
 
 Supply `authentication` as a factory returning a fresh **unevaluated** `LAContext` with its localized reason for each protected key operation. Custos reserves its durable retry attempt before the callback can prompt. The host registers contexts for cancellation and returns nil after cancellation. Pre-evaluation would bypass counted requests and is unsupported. Password-only operations do not need a context.
 
 `availability()` reports route preference, fallback requirement and separate retry waits as presentation hints until authenticated. `unlock` uses the single recover-and-unlock command after restart. Retry records live in Custos SQLite journal; the adapter has no separate retry file. `changeAuthentication(current:replacement:passwordFallback:authentication:)` preserves the root, backend key and recovery kit. Drain consumers before any operation that seals storage. `recover(kit:replacement:)` explicitly rebinds hardware and resets missing retry state; copied-resource identity admission is limited to that recovery call and revoked on every exit.
 
-Every mode uses the application secret policy where applicable and requires save/readback of the 90-byte recovery kit before creation. Cancellation grants no access. Uncertain artifacts and orphan hardware slots remain available for recovery.
+Every hardware mode uses the application secret policy where applicable and requires save/readback of the 90-byte recovery kit before creation. Cancellation grants no access. Uncertain artifacts and orphan hardware slots remain available for recovery.
 
 ## Copying data and removing protection
 
@@ -64,3 +64,11 @@ Small receipt/journal tombstones and orphan device keys remain for recovery and 
 ## Packaging checks
 
 Test the signed host and helper together with a disposable vault: create, save the kit, unlock, write data, drain consumers, lock, reopen, and restore from a backup. Include cancelled prompts, a busy mount, and application termination. Use [development checks](testing.md) for the adapter suites and recorded coverage. An unlocked mount remains readable to software with the required OS permissions.
+
+## Opt-in portable password vaults
+
+Pass `portablePassword: true` when constructing a new `MacVault` only after the user chooses password protection without a device key. Keep this choice with the enrollment ID for reopening. The default remains hardware-bound. An existing vault must match the requested mode. Do not retry hardware errors with the portable option.
+
+Use `MacVault.acceptsPortablePassword` for setup, password changes and recovery. Pass a single password, with no device route or fallback. Save and read back the recovery kit before creation. Use the same APFS backend, guardian, locking and fresh authentication APIs as for a device-bound vault. A kit can repair lost retry state and change the password with an intact portable journal. Preserve missing or damaged metadata and restore a verified backup before attempting this mode of recovery.
+
+Anyone with copies of the metadata can try passwords offline. The durable online cooldown applies only through this adapter. Recommend a long unique passphrase.

@@ -76,3 +76,7 @@ Custos was previously named `aven-crypto`. The Rust package is now `custos`, the
 Existing vaults and recovery kits keep their byte formats. The `aven-crypto/...` derivation and authentication domains, `AVENRCVR` kit marker, SQLite application ID, native receipt markers, macOS Keychain service/key tags and Windows `AvenCrypto.Hardware.v2.` key namespace remain unchanged. Linux also retains the `aven-crypto:` mount-source identity so interrupted mounts remain recognizable. These are compatibility identifiers, not display names; changing them as branding would break access or recovery.
 
 Dated verification and provenance records retain the source names and hashes used for those runs. They do not qualify renamed binaries.
+
+## Portable password mode on macOS
+
+The Mac adapter uses the existing strong password envelope and APFS encoding. No existing vault is converted. The additive ABI-1 entry points `custos_prepare_portable`, `custos_portable_wait` and `custos_portable_command` use the vault ID as retry epoch in the SQLite retry table. Only the retry callbacks are needed. Missing retry state blocks ordinary access. Successful kit recovery resets that state. Changing a password preserves the root and kit. The existing general portable C entry points remain unthrottled and must not be exposed as another authentication path.
