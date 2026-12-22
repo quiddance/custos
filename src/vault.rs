@@ -440,7 +440,7 @@ impl<J: Journal, B: Backend> Vault<J, B> {
         if !matches!(self.status, Status::Locked | Status::RecoveryRequired) {
             return Err(Error::State);
         }
-        let (record, _) = self.reload()?;
+        let (record, bytes) = self.reload()?;
         let envelope = record.envelope()?;
         if !envelope.is_portable_password() {
             return Err(Error::Unavailable);
@@ -449,7 +449,7 @@ impl<J: Journal, B: Backend> Vault<J, B> {
         record.verify(&kit.root)?;
         crate::envelope::validate_new_password(replacement)?;
         crate::retry::reset_after_recovery(retries, envelope.vault_id())?;
-        self.recover_with_kit(kit, replacement)
+        self.apply_kit(record, bytes, kit, replacement, false)
     }
 
     /// The caller must first drain any application consumers of a previous mount.
@@ -487,6 +487,16 @@ impl<J: Journal, B: Backend> Vault<J, B> {
         application: bool,
     ) -> Result<()> {
         let (record, bytes) = self.reload()?;
+        self.apply_kit(record, bytes, kit, new_password, application)
+    }
+    fn apply_kit(
+        &mut self,
+        record: Record,
+        bytes: Vec<u8>,
+        kit: &RecoveryKit,
+        new_password: &str,
+        application: bool,
+    ) -> Result<()> {
         let envelope = record.envelope()?;
         if envelope.vault_id() != kit.vault_id() {
             return Err(Error::Identity);
