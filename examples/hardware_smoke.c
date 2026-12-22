@@ -11,7 +11,7 @@ typedef struct { uint8_t epoch[16], bytes[1024]; size_t len; } RetrySlot;
 typedef struct {
   HardwareSlot keys[16]; RetrySlot retries[16];
   size_t key_count, retry_count;
-  uint32_t failure;
+  uint32_t failure, fail_write;
 } HardwareFixture;
 static uint32_t hardware_key(void* raw,uint32_t operation,uint32_t protection,const uint8_t* id,uint8_t* key) {
   HardwareFixture* f=raw;
@@ -38,6 +38,7 @@ static uint32_t retry_read(void* raw,const uint8_t* id,uint8_t* out,size_t cap,s
 }
 static uint32_t retry_cas(void* raw,const uint8_t* id,const uint8_t* old,size_t old_len,const uint8_t* next,size_t next_len) {
   HardwareFixture* f=raw; if (next_len>1024) return 10;
+  if (f->fail_write && !--f->fail_write) return CUSTOS_ADAPTER_ERROR;
   RetrySlot* slot=NULL;
   for (size_t i=0;i<f->retry_count;i++) if (!memcmp(id,f->retries[i].epoch,16)) slot=&f->retries[i];
   if (slot) {
@@ -76,6 +77,15 @@ static void portable_smoke(void) {
   assert(!custos_create(prepared, kit.data, kit.len, &io, &v));
   custos_prepared_free(prepared);
   assert(custos_uses_hardware_authentication(v) == 0);
+  retries.fail_write=2;
+  assert(custos_portable_command(v,&cb,90,2,password,sizeof(password)-1,NULL,0,&out) != 0);
+  assert(!storage.mounted && !out.data && custos_status(v)==CUSTOS_LOCKED);
+  retries.fail_write=2;
+  assert(custos_portable_command(v,&cb,92,5,password,sizeof(password)-1,next,sizeof(next)-1,&out) != 0);
+  assert(!custos_portable_command(v,&cb,96,2,password,sizeof(password)-1,NULL,0,&out));
+  custos_buffer_free(&out);
+  assert(!command(v,CUSTOS_BEGIN_LOCK,NULL,NULL));
+  assert(!command(v,CUSTOS_FINISH_LOCK,NULL,NULL));
   assert(custos_portable_command(v,&cb,100,2,pin,6,NULL,0,&out) == CUSTOS_AUTHENTICATION);
   assert(!out.data && !storage.mounted);
   custos_vault_free(v);
@@ -93,9 +103,17 @@ static void portable_smoke(void) {
   assert(custos_portable_command(v,&cb,104,5,password,sizeof(password)-1,pin,6,&out) == CUSTOS_PASSWORD_POLICY);
   assert(!custos_portable_command(v,&cb,105,5,password,sizeof(password)-1,next,sizeof(next)-1,&out));
   assert(custos_portable_command(v,&cb,106,2,password,sizeof(password)-1,NULL,0,&out) == CUSTOS_AUTHENTICATION);
+  RetrySlot *slot = &retries.retries[0];
+  const char* unknown = "{\"version\":2}";
+  memcpy(slot->bytes,unknown,strlen(unknown));
+  slot->len = strlen(unknown);
+  const Fixture saved = storage;
+  assert(custos_portable_command(v,&cb,108,12,password,sizeof(password)-1,kit.data,kit.len,&out) != 0);
+  assert(!memcmp(storage.current,saved.current,saved.current_len) && storage.current_len==saved.current_len);
+  assert(slot->len==strlen(unknown) && !memcmp(slot->bytes,unknown,slot->len));
   retries.retry_count = 0;
   assert(custos_portable_wait(v,&cb,110,&wait) == 23);
-  assert(custos_portable_command(v,&cb,110,2,next,sizeof(next)-1,NULL,0,&out) == 23);
+  assert(custos_portable_command(v,&cb,110,1,next,sizeof(next)-1,NULL,0,&out) == 23);
   assert(custos_portable_command(v,&cb,110,12,password,sizeof(password)-1,kit.data,3,&out) != 0);
   assert(retries.retry_count == 0);
   assert(!custos_portable_command(v,&cb,111,12,password,sizeof(password)-1,kit.data,kit.len,&out));

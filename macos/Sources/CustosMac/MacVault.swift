@@ -2,6 +2,10 @@ import CCustos
 import Foundation
 import LocalAuthentication
 
+public struct PortablePasswordError: LocalizedError {
+  public var errorDescription: String? { "Use at least 12 characters, not just numbers." }
+}
+
 public struct CustosError: LocalizedError {
   public let code: UInt32
   public var errorDescription: String? {
@@ -178,8 +182,9 @@ public final class MacVault: @unchecked Sendable {
   ) async throws -> Data {
     try await perform {
       guard self.handle == nil, self.prepared == nil else { throw VaultError.busy }
-      if self.portablePassword && (secret == nil || passwordFallback != nil) {
-        throw VaultError.unavailable
+      if self.portablePassword {
+        guard let secret, passwordFallback == nil else { throw VaultError.unavailable }
+        guard Self.acceptsPortablePassword(secret) else { throw PortablePasswordError() }
       }
       try self.owner.initialise()
       var current = CustosBuffer(data: nil, len: 0)
@@ -343,14 +348,16 @@ public final class MacVault: @unchecked Sendable {
   ) async throws {
     try await perform {
       try self.load()
+      guard custos_status(self.handle) == 0 || custos_status(self.handle) == 1 else {
+        throw VaultError.busy
+      }
       defer {
         custos_vault_free(self.handle)
         self.handle = nil
       }
       if self.portablePassword {
-        guard let replacement, passwordFallback == nil, Self.acceptsPortablePassword(replacement) else {
-          throw VaultError.unavailable
-        }
+        guard let replacement, passwordFallback == nil else { throw VaultError.unavailable }
+        guard Self.acceptsPortablePassword(replacement) else { throw PortablePasswordError() }
         if custos_status(self.handle) == 0 {
           _ = try self.passwordCommand(1, secret: current)
         }
@@ -395,6 +402,7 @@ public final class MacVault: @unchecked Sendable {
       }
       if self.portablePassword {
         try self.load()
+        guard Self.acceptsPortablePassword(replacement) else { throw PortablePasswordError() }
         _ = try self.passwordCommand(12, secret: replacement, auxiliary: kit)
         return
       }

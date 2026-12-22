@@ -520,9 +520,7 @@ unsafe fn retry_callbacks(cb: *const HardwareCallbacks) -> Result<ForeignRetries
 }
 fn portable_id(handle: &VaultHandle) -> Result<Id> {
     let envelope = handle.vault.envelope()?;
-    if envelope.hardware_options().is_some()
-        || envelope.authentication_policy() != AuthenticationPolicy::Password
-    {
+    if !envelope.is_portable_password() {
         return Err(Error::Unavailable);
     }
     Ok(envelope.vault_id())
@@ -618,29 +616,25 @@ pub unsafe extern "C" fn custos_portable_command(
             )
         };
         let id = portable_id(handle)?;
-        if operation == 12 {
-            let kit = RecoveryKit::import(extra, id)?;
-            handle.vault.recover_with_kit(&kit, secret)?;
-            return crate::retry::reset_after_recovery(&mut retries, id);
-        }
-        let path = crate::retry::attempt(&mut retries, id, portable_options(), false, now, || {
-            match operation {
-                1 => handle.vault.recover(secret)?,
-                2 => {
-                    return handle
-                        .vault
-                        .unlock(secret)
-                        .map(|path| Some(path.to_owned()))
-                }
-                5 => handle.vault.change_password(
-                    secret,
-                    str::from_utf8(extra).map_err(|_| Error::InvalidFormat)?,
-                )?,
-                13 => handle.vault.authenticate(secret)?,
-                _ => return Err(Error::InvalidFormat),
+        use crate::vault::PortableAction;
+        let action = match operation {
+            1 => PortableAction::Recover,
+            2 => PortableAction::Open,
+            5 => PortableAction::Change(str::from_utf8(extra).map_err(|_| Error::InvalidFormat)?),
+            12 => {
+                let kit = RecoveryKit::import(extra, id)?;
+                return handle.vault.recover_portable(&mut retries, &kit, secret);
             }
-            Ok(None)
-        })?;
+            13 => PortableAction::Authenticate,
+            _ => return Err(Error::InvalidFormat),
+        };
+        let path = handle.vault.portable_password(
+            &mut retries,
+            portable_options(),
+            now,
+            secret,
+            action,
+        )?;
         if let Some(path) = path {
             output(out, path.as_bytes());
         }

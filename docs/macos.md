@@ -47,7 +47,7 @@ Supply `authentication` as a factory returning a fresh **unevaluated** `LAContex
 
 `availability()` reports route preference, fallback requirement and separate retry waits as presentation hints until authenticated. `unlock` uses the single recover-and-unlock command after restart. Retry records live in Custos SQLite journal; the adapter has no separate retry file. `changeAuthentication(current:replacement:passwordFallback:authentication:)` preserves the root, backend key and recovery kit. Drain consumers before any operation that seals storage. `recover(kit:replacement:)` explicitly rebinds hardware and resets missing retry state; copied-resource identity admission is limited to that recovery call and revoked on every exit.
 
-Every mode uses the application secret policy where applicable and requires save/readback of the 90-byte recovery kit before creation. Cancellation grants no access. Uncertain artifacts and orphan hardware slots remain available for recovery.
+Every hardware mode uses the application secret policy where applicable and requires save/readback of the 90-byte recovery kit before creation. Cancellation grants no access. Uncertain artifacts and orphan hardware slots remain available for recovery.
 
 ## Copying data and removing protection
 

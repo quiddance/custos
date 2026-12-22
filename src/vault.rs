@@ -5,6 +5,13 @@ use crate::{
 };
 use zeroize::Zeroizing;
 
+pub(crate) enum PortableAction<'a> {
+    Recover,
+    Open,
+    Change(&'a str),
+    Authenticate,
+}
+
 /// Trusted platform adapter. Own the exclusive vault lease for this object's
 /// lifetime; release it in Drop. Every operation must be idempotent by the
 /// record's operation ID and must validate real resource identity, not just paths.
@@ -378,6 +385,73 @@ impl<J: Journal, B: Backend> Vault<J, B> {
     }
 
     /// Reload after an ambiguous commit. Never silently try older credentials.
+    // Complete both retry writes before mounting, opening or changing the
+    // password. Only credential and record verification belong in attempt().
+    pub(crate) fn portable_password(
+        &mut self,
+        retries: &mut impl RetryJournal,
+        options: HardwareOptions,
+        now: u64,
+        password: &str,
+        action: PortableAction<'_>,
+    ) -> Result<Option<&str>> {
+        let refreshed = match action {
+            PortableAction::Recover if self.status == Status::RecoveryRequired => {
+                Some(self.reload()?)
+            }
+            PortableAction::Authenticate if self.status == Status::Unlocked => None,
+            PortableAction::Open | PortableAction::Change(_) if self.status == Status::Locked => {
+                None
+            }
+            _ => return Err(Error::State),
+        };
+        let record = refreshed.as_ref().map_or(&self.record, |(r, _)| r);
+        let envelope = record.envelope()?;
+        if !envelope.is_portable_password() {
+            return Err(Error::Unavailable);
+        }
+        let root =
+            crate::retry::attempt(retries, envelope.vault_id(), options, false, now, || {
+                let root = envelope.open_password(password)?;
+                record.verify(&root)?;
+                Ok(root)
+            })?;
+        match action {
+            PortableAction::Recover => {
+                let (record, bytes) = refreshed.ok_or(Error::State)?;
+                self.reconcile(record, bytes, root)?;
+            }
+            PortableAction::Open => return self.open(root).map(Some),
+            PortableAction::Change(new) => {
+                let next = envelope.change_password(&root, new)?;
+                self.replace_envelope(next, &root)?;
+            }
+            PortableAction::Authenticate => self.check_authenticated_root(root)?,
+        }
+        Ok(None)
+    }
+
+    pub(crate) fn recover_portable(
+        &mut self,
+        retries: &mut impl RetryJournal,
+        kit: &RecoveryKit,
+        replacement: &str,
+    ) -> Result<()> {
+        if !matches!(self.status, Status::Locked | Status::RecoveryRequired) {
+            return Err(Error::State);
+        }
+        let (record, _) = self.reload()?;
+        let envelope = record.envelope()?;
+        if !envelope.is_portable_password() {
+            return Err(Error::Unavailable);
+        }
+        envelope.verify(&kit.root)?;
+        record.verify(&kit.root)?;
+        crate::envelope::validate_new_password(replacement)?;
+        crate::retry::reset_after_recovery(retries, envelope.vault_id())?;
+        self.recover_with_kit(kit, replacement)
+    }
+
     /// The caller must first drain any application consumers of a previous mount.
     pub fn recover(&mut self, password: &str) -> Result<()> {
         let (record, bytes) = self.reload()?;
