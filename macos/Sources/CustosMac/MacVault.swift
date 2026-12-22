@@ -13,7 +13,7 @@ public struct CustosError: LocalizedError {
     case 3: return "The encrypted vault is busy. Its files were preserved."
     case 4: return "Authentication was cancelled."
     case 5: return "Hardware-backed key access is unavailable on this Mac."
-    case 12: return "Authentication failed. Try your password or Mac authentication again."
+    case 12: return "Authentication failed. Check your credentials and try again."
     case 20: return "Wait before trying to unlock again."
     case 21: return "Use your vault password or passcode to unlock."
     case 22: return "Mac authentication is locked. Use your password fallback or recovery key."
