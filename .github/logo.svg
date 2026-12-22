@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 -16 96 96">
+  <title>Custos</title>
+  <rect x="-16" y="-16" width="96" height="96" rx="21" fill="#171421"/>
+  <path fill="#74e5cc" d="M32 2 58 12v17c0 15-12 25-26 33C18 54 6 44 6 29V12zm0 12-15 6v9c0 8 6 14 15 20 9-6 15-12 15-20v-9z" fill-rule="evenodd"/>
+  <path fill="#e4fb69" d="M36 33a7 7 0 1 0-8 0l-2 8h12z"/>
+</svg>
