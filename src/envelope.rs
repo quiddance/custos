@@ -519,7 +519,7 @@ pub fn validate_application_secret(password: &str) -> Result<()> {
     }
     Ok(())
 }
-fn validate_new_password(password: &str) -> Result<()> {
+pub(crate) fn validate_new_password(password: &str) -> Result<()> {
     if password.len() > 1024
         || password.chars().count() < 12
         || password.trim().is_empty()

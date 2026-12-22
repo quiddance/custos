@@ -499,3 +499,151 @@ pub unsafe extern "C" fn custos_retry_cas(
         )
     })
 }
+
+// Portable password enrollment opts into the same durable host-side throttle.
+// No hardware key callback participates. An attacker with a copy of the files
+// is outside this online protection boundary.
+fn portable_options() -> HardwareOptions {
+    HardwareOptions {
+        mode: HardwareMode::PasswordOnly,
+        presence: HardwareProtection::UserPresence,
+        retries: RetryPolicy::default(),
+    }
+}
+unsafe fn retry_callbacks(cb: *const HardwareCallbacks) -> Result<ForeignRetries> {
+    // SAFETY: caller supplies a live callback table for this call.
+    let cb = *unsafe { cb.as_ref() }.ok_or(Error::InvalidFormat)?;
+    if cb.abi_version != 1 || cb.retry_read.is_none() || cb.retry_cas.is_none() {
+        return Err(Error::Unavailable);
+    }
+    Ok(ForeignRetries(cb))
+}
+fn portable_id(handle: &VaultHandle) -> Result<Id> {
+    let envelope = handle.vault.envelope()?;
+    if envelope.hardware_options().is_some()
+        || envelope.authentication_policy() != AuthenticationPolicy::Password
+    {
+        return Err(Error::Unavailable);
+    }
+    Ok(envelope.vault_id())
+}
+/// # Safety
+/// Readable UTF-8 input as for custos_prepare.
+#[no_mangle]
+pub unsafe extern "C" fn custos_validate_portable_password(secret: *const u8, len: usize) -> u32 {
+    // SAFETY: caller supplies a bounded readable input.
+    run(|| crate::envelope::validate_new_password(unsafe { password(secret, len)? }))
+}
+/// # Safety
+/// Fresh readable 16-byte ID, borrowed password, callbacks and exclusive null output.
+#[no_mangle]
+pub unsafe extern "C" fn custos_prepare_portable(
+    vault_id: *const u8,
+    secret: *const u8,
+    len: usize,
+    callbacks: *const HardwareCallbacks,
+    out: *mut *mut PreparedHandle,
+) -> u32 {
+    run(|| {
+        // SAFETY: caller owns non-overlapping live buffers and callback context.
+        let (id, secret, mut retries, out) = unsafe {
+            (
+                id(vault_id)?,
+                password(secret, len)?,
+                retry_callbacks(callbacks)?,
+                out.as_mut().ok_or(Error::InvalidFormat)?,
+            )
+        };
+        if !out.is_null() {
+            return Err(Error::InvalidFormat);
+        }
+        let prepared = PreparedVault::for_password(id, secret)?;
+        crate::retry::initialize(&mut retries, id)?;
+        *out = Box::into_raw(Box::new(PreparedHandle(Some(prepared))));
+        Ok(())
+    })
+}
+/// # Safety
+/// Live thread-confined handle, retry callbacks and exclusive wait output.
+#[no_mangle]
+pub unsafe extern "C" fn custos_portable_wait(
+    handle: *const VaultHandle,
+    callbacks: *const HardwareCallbacks,
+    now: u64,
+    wait: *mut u64,
+) -> u32 {
+    run(|| {
+        // SAFETY: caller retains all pointers for this call.
+        let (handle, mut retries, wait) = unsafe {
+            (
+                handle.as_ref().ok_or(Error::InvalidFormat)?,
+                retry_callbacks(callbacks)?,
+                wait.as_mut().ok_or(Error::InvalidFormat)?,
+            )
+        };
+        *wait = crate::retry::availability(
+            &mut retries,
+            portable_id(handle)?,
+            portable_options(),
+            now,
+        )?
+        .password_retry_after_seconds;
+        Ok(())
+    })
+}
+/// # Safety
+/// Same exclusive handle and non-overlapping buffer contract as custos_command.
+/// The retry callbacks and their context remain valid throughout this call.
+#[no_mangle]
+pub unsafe extern "C" fn custos_portable_command(
+    handle: *mut VaultHandle,
+    callbacks: *const HardwareCallbacks,
+    now: u64,
+    operation: u32,
+    secret: *const u8,
+    len: usize,
+    auxiliary: *const u8,
+    auxiliary_len: usize,
+    out: *mut Buffer,
+) -> u32 {
+    run(|| {
+        // SAFETY: same caller contract as the other command entry points.
+        let (handle, mut retries, secret, extra, out) = unsafe {
+            (
+                handle.as_mut().ok_or(Error::InvalidFormat)?,
+                retry_callbacks(callbacks)?,
+                password(secret, len)?,
+                input(auxiliary, auxiliary_len, 1024)?,
+                empty_output(out)?,
+            )
+        };
+        let id = portable_id(handle)?;
+        if operation == 12 {
+            let kit = RecoveryKit::import(extra, id)?;
+            handle.vault.recover_with_kit(&kit, secret)?;
+            return crate::retry::reset_after_recovery(&mut retries, id);
+        }
+        let path = crate::retry::attempt(&mut retries, id, portable_options(), false, now, || {
+            match operation {
+                1 => handle.vault.recover(secret)?,
+                2 => {
+                    return handle
+                        .vault
+                        .unlock(secret)
+                        .map(|path| Some(path.to_owned()))
+                }
+                5 => handle.vault.change_password(
+                    secret,
+                    str::from_utf8(extra).map_err(|_| Error::InvalidFormat)?,
+                )?,
+                13 => handle.vault.authenticate(secret)?,
+                _ => return Err(Error::InvalidFormat),
+            }
+            Ok(None)
+        })?;
+        if let Some(path) = path {
+            output(out, path.as_bytes());
+        }
+        Ok(())
+    })
+}

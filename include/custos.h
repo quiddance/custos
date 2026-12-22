@@ -272,6 +272,20 @@ uint32_t custos_hardware_availability(const CustosVault*, const CustosHardwareCa
 uint32_t custos_restore_hardware(const uint8_t id[16], const uint8_t* kit, size_t,
   const CustosHardwareRequest*, const uint8_t* secret, size_t, const CustosCallbacks*,
   const CustosHardwareCallbacks*, CustosVault**);
+/* Explicit portable password-only enrollment with the strong default policy.
+ * The vault ID also identifies the persistent retry record. Use fresh IDs.
+ * Only retry callbacks are used. Use portable_command for all credential operations
+ * (RECOVER, UNLOCK, AUTHENTICATE, CHANGE_PASSWORD, RECOVER_WITH_KIT). Use
+ * custos_command for BEGIN_LOCK and FINISH_LOCK. Time is Unix seconds.
+ * Never retry a failed hardware operation through these entry points. */
+uint32_t custos_validate_portable_password(const uint8_t*, size_t);
+uint32_t custos_prepare_portable(const uint8_t id[16], const uint8_t*, size_t,
+  const CustosHardwareCallbacks*, CustosPrepared**);
+uint32_t custos_portable_wait(const CustosVault*, const CustosHardwareCallbacks*,
+  uint64_t now_seconds, uint64_t* seconds);
+uint32_t custos_portable_command(CustosVault*, const CustosHardwareCallbacks*,
+  uint64_t now_seconds, uint32_t command, const uint8_t* secret, size_t,
+  const uint8_t* auxiliary, size_t, CustosBuffer*);
 uint32_t custos_retry_read(CustosJournal*, const uint8_t epoch[16], CustosBuffer*);
 uint32_t custos_retry_cas(CustosJournal*, const uint8_t epoch[16],
   const uint8_t* expected, size_t, const uint8_t* replacement, size_t);

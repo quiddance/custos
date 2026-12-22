@@ -62,7 +62,9 @@ pub struct PreparedVault {
 }
 impl PreparedVault {
     pub fn new(password: &str) -> Result<Self> {
-        let id = Id::random()?;
+        Self::for_password(Id::random()?, password)
+    }
+    pub(crate) fn for_password(id: Id, password: &str) -> Result<Self> {
         let root = SecretKey::generate()?;
         let envelope = Envelope::new(id, 1, password, &root, Kdf::default())?;
         Ok(Self {

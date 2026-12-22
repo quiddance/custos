@@ -80,7 +80,7 @@ Portable password vaults are also available for applications that choose access 
 
 | Platform | Encrypted storage | Device key protection and authentication |
 | --- | --- | --- |
-| macOS | Encrypted APFS disk image | Secure Enclave protects device keys; Keychain stores protected key material. Supported policies allow Touch ID or OS authentication, with an optional application-password fallback. |
+| macOS | Encrypted APFS disk image | Explicit portable password enrollment is available. Secure Enclave protects device keys; Keychain stores protected key material. Supported policies allow Touch ID or OS authentication, with an optional application-password fallback. |
 | Windows | cppcryptfs with Dokany | TPM-backed keys protect password access; Credential Manager stores the encrypted wrapping secrets. Windows Hello is not currently a supported unlock option. |
 | Linux | gocryptfs with FUSE | TPM2-TSS binds password access to the machine's TPM. The bundled adapter does not provide biometric unlock. |
 

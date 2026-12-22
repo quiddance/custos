@@ -132,7 +132,11 @@ public final class MacVault: @unchecked Sendable {
   private var handle: OpaquePointer?
   private var prepared: OpaquePointer?
 
-  public init(id: UUID, storage: URL, mount: URL, guardian: URL) {
+  /// Immutable enrollment choice. Existing vaults must match the recorded route.
+  private let portablePassword: Bool
+
+  public init(id: UUID, storage: URL, mount: URL, guardian: URL, portablePassword: Bool = false) {
+    self.portablePassword = portablePassword
     owner = VaultCallbacks(id: id, storage: storage, mount: mount, guardian: guardian)
     queue.setSpecific(key: queueKey, value: true)
   }
@@ -146,6 +150,13 @@ public final class MacVault: @unchecked Sendable {
       cleanup()
     } else {
       queue.sync(execute: cleanup)
+    }
+  }
+  public static func acceptsPortablePassword(_ secret: String) -> Bool {
+    var data = Data(secret.utf8)
+    defer { data.resetBytes(in: 0..<data.count) }
+    return data.withUnsafeBytes { bytes in
+      custos_validate_portable_password(bytes.bindMemory(to: UInt8.self).baseAddress, bytes.count) == 0
     }
   }
   public static func acceptsSecret(_ secret: String) -> Bool {
@@ -167,6 +178,9 @@ public final class MacVault: @unchecked Sendable {
   ) async throws -> Data {
     try await perform {
       guard self.handle == nil, self.prepared == nil else { throw VaultError.busy }
+      if self.portablePassword && (secret == nil || passwordFallback != nil) {
+        throw VaultError.unavailable
+      }
       try self.owner.initialise()
       var current = CustosBuffer(data: nil, len: 0)
       let existing = custos_journal_read(self.owner.journal, 0, &current)
@@ -181,6 +195,12 @@ public final class MacVault: @unchecked Sendable {
       try id.withUnsafeBytes { id in
         try password.withUnsafeBytes { bytes in
           try self.withHardware(authentication) { hardware in
+            if self.portablePassword {
+              try check(custos_prepare_portable(
+                id.bindMemory(to: UInt8.self).baseAddress,
+                bytes.bindMemory(to: UInt8.self).baseAddress, bytes.count, &hardware, &self.prepared))
+              return
+            }
             try check(
               custos_prepare_hardware(
                 id.bindMemory(to: UInt8.self).baseAddress,
@@ -218,9 +238,14 @@ public final class MacVault: @unchecked Sendable {
   {
     try await perform {
       try self.load()
-      // A single reserved authentication covers restart reconciliation and opening.
+      if self.portablePassword && custos_status(self.handle) == 0 {
+        _ = try self.passwordCommand(1, secret: secret)
+      }
+      // Hardware vaults can reconcile and open with one reservation.
       let operation: UInt32 = custos_status(self.handle) == 0 ? 9 : 2
-      let path = try self.hardwareCommand(operation, secret: secret, authentication: authentication)
+      let path = try self.portablePassword
+        ? self.passwordCommand(2, secret: secret)
+        : self.hardwareCommand(operation, secret: secret, authentication: authentication)
       let backend = self.owner.backend
       let mount = try waitForNative { try await backend.mounted() }
       guard let expected = String(data: path, encoding: .utf8), expected == mount.directory.path
@@ -233,7 +258,11 @@ public final class MacVault: @unchecked Sendable {
   public func authenticate(secret: String?, authentication: (() -> LAContext?)? = nil) async throws
   {
     try await perform {
-      _ = try self.hardwareCommand(3, secret: secret, authentication: authentication)
+      if self.portablePassword {
+        _ = try self.passwordCommand(13, secret: secret)
+      } else {
+        _ = try self.hardwareCommand(3, secret: secret, authentication: authentication)
+      }
     }
   }
   public func sealIfOpen() async throws {
@@ -318,6 +347,16 @@ public final class MacVault: @unchecked Sendable {
         custos_vault_free(self.handle)
         self.handle = nil
       }
+      if self.portablePassword {
+        guard let replacement, passwordFallback == nil, Self.acceptsPortablePassword(replacement) else {
+          throw VaultError.unavailable
+        }
+        if custos_status(self.handle) == 0 {
+          _ = try self.passwordCommand(1, secret: current)
+        }
+        _ = try self.passwordCommand(5, secret: current, auxiliary: Data(replacement.utf8))
+        return
+      }
       if custos_status(self.handle) == 0 {
         _ = try self.hardwareCommand(1, secret: current, authentication: authentication)
       }
@@ -328,7 +367,7 @@ public final class MacVault: @unchecked Sendable {
         authentication: authentication)
     }
   }
-  /// Explicit kit recovery rebinds keys to this hardware; no portable password fallback.
+  /// Kit recovery preserves the enrollment mode. Portable recovery requires an intact journal.
   public func recover(kit: Data, replacement: String) async throws {
     try await perform {
       guard self.prepared == nil,
@@ -353,6 +392,11 @@ public final class MacVault: @unchecked Sendable {
           try await backend.allowRelocatedRecovery()
           return Data()
         }
+      }
+      if self.portablePassword {
+        try self.load()
+        _ = try self.passwordCommand(12, secret: replacement, auxiliary: kit)
+        return
       }
       do {
         try self.load()
@@ -408,6 +452,13 @@ public final class MacVault: @unchecked Sendable {
   }
   private func readAvailability() throws -> VaultAvailability {
     try withHardware(nil) { callbacks in
+      if portablePassword {
+        var seconds: UInt64 = 0
+        try check(custos_portable_wait(handle, &callbacks, Self.now, &seconds))
+        return VaultAvailability(
+          mode: .passwordOnly, presencePolicy: 0, passwordEnabled: true, presenceEnabled: false,
+          fallbackRequired: false, passwordWait: seconds, presenceWait: 0)
+      }
       var result = CustosHardwareAvailability()
       try check(
         custos_hardware_availability(
@@ -424,6 +475,34 @@ public final class MacVault: @unchecked Sendable {
         passwordWait: result.password_retry_after_seconds,
         presenceWait: result.presence_retry_after_seconds)
     }
+  }
+  private static var now: UInt64 { UInt64(max(0, Date().timeIntervalSince1970.rounded(.down))) }
+
+  private func passwordCommand(_ operation: UInt32, secret: String?, auxiliary: Data = Data()) throws -> Data {
+    guard portablePassword, let secret else { throw VaultError.unavailable }
+    var password = Data(secret.utf8)
+    var extra = auxiliary
+    var result = CustosBuffer(data: nil, len: 0)
+    defer {
+      password.resetBytes(in: 0..<password.count)
+      extra.resetBytes(in: 0..<extra.count)
+      custos_buffer_free(&result)
+    }
+    let code = try withHardware(nil) { callbacks in
+      password.withUnsafeBytes { bytes in
+        extra.withUnsafeBytes { extra in
+          custos_portable_command(
+            handle, &callbacks, Self.now, operation,
+            bytes.bindMemory(to: UInt8.self).baseAddress, bytes.count,
+            extra.bindMemory(to: UInt8.self).baseAddress, extra.count, &result)
+        }
+      }
+    }
+    if code == 20 {
+      throw VaultCooldownError(seconds: try readAvailability().passwordWait)
+    }
+    try check(code)
+    return try copyBuffer(result)
   }
   private func hardwareCommand(
     _ operation: UInt32, secret: String?, auxiliary: Data = Data(),
@@ -461,6 +540,11 @@ public final class MacVault: @unchecked Sendable {
     var callbacks = owner.callbacks
     try owner.id.rawVaultBytes.withUnsafeBytes { id in
       try check(custos_load(id.bindMemory(to: UInt8.self).baseAddress, &callbacks, &handle))
+      guard custos_uses_hardware_authentication(handle) == (portablePassword ? 0 : 1) else {
+        custos_vault_free(handle)
+        handle = nil
+        throw VaultError.unavailable
+      }
     }
   }
   private func command(_ operation: UInt32, secret: String? = nil, auxiliary: Data = Data()) throws

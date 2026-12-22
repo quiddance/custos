@@ -8,7 +8,7 @@ The Rust library uses the same key envelope, journal, recovery kit, and lifecycl
 | --- | --- | --- | --- |
 | Native implementation | Swift package, macOS 14+ | C++ client, storage and hardware adapter | C++ filesystem owner and TPM credential adapter |
 | Encrypted storage | APFS sparsebundle | cppcryptfs with Dokany | gocryptfs native owner |
-| Normal credentials | Device-bound password and supported presence modes through Secure Enclave | TPM-bound password; Windows Hello is not a supported unlock option | TPM-bound password; no biometric unlock |
+| Normal credentials | Device-bound password and supported presence modes through Secure Enclave, or explicit portable password enrollment | TPM-bound password; Windows Hello is not a supported unlock option | TPM-bound password; no biometric unlock |
 | Native dependencies | Signed guardian helper, system disk-image tools, Security and LocalAuthentication | Matching Rust DLL, cppcryptfs, Dokany driver, private Windows paths | gocryptfs, FUSE/fusermount3, TPM2-TSS, and access to `/dev/tpmrm0` |
 | Shared migration callbacks | Return unavailable | Return unavailable | No implementation |
 
