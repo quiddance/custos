@@ -80,3 +80,7 @@ Dated verification and provenance records retain the source names and hashes use
 ## Portable password mode on macOS
 
 The Mac adapter uses the existing strong password envelope and APFS encoding. No existing vault is converted. The additive ABI-1 entry points `custos_prepare_portable`, `custos_portable_wait` and `custos_portable_command` use the vault ID as retry epoch in the SQLite retry table. Only the retry callbacks are needed. Missing retry state blocks ordinary access. Successful kit recovery resets that state. Changing a password preserves the root and kit. The existing general portable C entry points remain unthrottled and must not be exposed as another authentication path.
+
+## Native names and compatibility
+
+[Host-selected integration names](adapters.md#native-integration-names) add no fields to the journal, vault records, hardware key identifiers or recovery files. Preserve the original Windows volume label when reopening existing storage. The legacy Windows profile retains `Aven Private Space`, `Aven Private Storage`, `aven_private_storage` and `AVEN_VAULT`. Linux launchers that omit the namespace retain `aven-crypto`. These settings never rename the authenticated identity file. Existing macOS images retain their original label.

@@ -64,3 +64,5 @@ the test executable, then run `python3 linux/tests/owner_test.py TEST_OWNER`.
 The fixture runs real FUSE lifecycle, crash/retry and recovery checks using
 synthetic credentials. A kernel vTPM can additionally exercise the unmodified
 production device path; neither emulator route qualifies physical hardware.
+
+Set the child process variable `CUSTOS_MOUNT_NAMESPACE` to a stable [mount namespace](../docs/adapters.md#native-integration-names) on every launch. Omitting it retains the original mount source. The empty string is invalid.

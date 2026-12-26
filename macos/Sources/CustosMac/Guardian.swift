@@ -197,7 +197,22 @@ func canonical(_ url: URL, creating: Bool = false) throws -> URL {
   return creating ? value.appendingPathComponent(url.lastPathComponent) : value
 }
 
-func run() throws {
+func creationArguments(volumeName: String, path: String) throws -> [String] {
+  let bytes = volumeName.utf8
+  func alphanumeric(_ c: UInt8) -> Bool {
+    (48...57).contains(c) || (65...90).contains(c) || (97...122).contains(c)
+  }
+  guard (1...32).contains(bytes.count),
+    let first = bytes.first, let last = bytes.last, alphanumeric(first), alphanumeric(last),
+    bytes.allSatisfy({ alphanumeric($0) || $0 == 32 || $0 == 45 || $0 == 95 })
+  else { throw VaultFailure.invalidInput }
+  return [
+    "create", "-size", "1t", "-type", "SPARSEBUNDLE", "-fs", "APFS", "-volname", volumeName,
+    "-encryption", "AES-256", "-stdinpass", path,
+  ]
+}
+
+func run(volumeName: String) throws {
   signal(SIGPIPE, SIG_IGN)
   var limit = rlimit(rlim_cur: 0, rlim_max: 0)
   guard setrlimit(RLIMIT_CORE, &limit) == 0 else { throw VaultFailure.command }
@@ -230,10 +245,7 @@ func run() throws {
       throw VaultFailure.invalidInput
     }
     let result = try command(
-      [
-        "create", "-size", "1t", "-type", "SPARSEBUNDLE", "-fs", "APFS", "-volname", "Aven Vault",
-        "-encryption", "AES-256", "-stdinpass", image.path,
-      ], key: key)
+      creationArguments(volumeName: volumeName, path: image.path), key: key)
     guard result.0 == 0 else { throw VaultFailure.command }
     event("created")
     return
@@ -306,8 +318,8 @@ func run() throws {
   seal(image, mount: mount, originalImage: originalImage, filesystem: mountedDevice, owner: owner)
 }
 
-public func runVaultGuardian() {
-  do { try run() } catch {
+public func runVaultGuardian(volumeName: String = "Custos Vault") {
+  do { try run(volumeName: volumeName) } catch {
     event("failed")
     exit(1)
   }

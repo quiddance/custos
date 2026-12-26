@@ -297,3 +297,7 @@ The package, modules, C API and native build inputs now use Custos, following th
 ## 2026-12-22 · macOS portable enrollment
 
 The requirement was explicit password enrollment without an available hardware protector. The Rust and Swift integration uses Custos b0bd399's password envelope, retry journal, APFS storage and guardian contracts. The new C fixture covers enrollment, reopening, cooldown, changes, missing state, kit recovery and hardware-route refusal. Swift tests cover validation and preparation without mounting. A native APFS lifecycle requires a separately signed host and guardian.
+
+## Native integration names, 26 December 2026
+
+QUI-295 separates host configuration from vault identity. Custos a90a222 and Aven 41f2e135 supplied the existing guardian arguments, Linux mount-source checks and Windows provider conventions. The adapters now take explicit host names. The new fixtures use synthetic labels. They exercise argument construction and validation without mounting live storage. No third-party assets, dependencies or implementation sources were added.
