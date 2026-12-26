@@ -63,3 +63,13 @@ The predecessor is bounded retention, not a full backup history. Credential revo
 Use synthetic data and a dedicated fixture root. Test missing dependencies, cancelled authentication, wrong keys, a live conflicting owner, changed identities, busy consumers, partial mount failure, write/flush failure, missing completion receipts, abrupt parent/provider death and restart. For migration, cut execution before and after each copy, verification, publication, activation and retirement step. Confirm that a surviving source or destination can still be opened from its independent recovery material.
 
 Test Unicode and long paths, filesystem links/reparse points, private permissions, backup restoration and device credential loss on every supported platform and architecture. A successful cross-compile covers none of these OS behaviors.
+
+## Native integration names
+
+Choose fixed names in the host application. Keep the same settings for creation, normal use and recovery. Treat them as part of the installed provider configuration. Never derive them from a document or a user-supplied title.
+
+* macOS applications call `runVaultGuardian(volumeName: "Sample Vault")`. The default for new images is `Custos Vault`. The guardian passes the label to image creation only. Attachment and sealing continue to verify the image and mount independently.
+* On Windows, pass `custos::windows::ProviderNames{L"Sample Vault", L"Sample Storage", L"sample_pipe", L"SAMPLE_VAULT"}` as the last field of `StorageConfiguration`. Rebuild the adapter and caller together. The packaged provider and controller must agree on the receiver title, pipe stem and environment prefix. Each launch still has a unique owner suffix. The mount must report the configured volume label. Earlier callers that omit the field use `ProviderNames::Legacy()`.
+* On Linux, set `CUSTOS_MOUNT_NAMESPACE=sample-vault` on the child process. The adapter appends the hexadecimal vault ID and checks that exact source when identifying the mount. An omitted variable preserves the original launch contract.
+
+Volume labels accept 1–32 ASCII letters, digits, spaces, hyphens or underscores with alphanumeric endpoints. Windows receiver labels allow up to 64 characters under the same rule. Windows pipe and environment stems start with a letter and contain up to 64 letters, digits or underscores, lowercase for pipes and uppercase for environment names. Linux prefixes start with a lowercase letter and allow up to 32 lowercase letters, digits, underscores or hyphens. Invalid names fail before creation or provider launch.

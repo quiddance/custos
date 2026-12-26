@@ -18,6 +18,7 @@
 #include <cerrno>
 #include <charconv>
 #include <chrono>
+#include <cstdlib>
 #include <cstring>
 #include <ctime>
 #include <filesystem>
@@ -29,6 +30,8 @@
 #include <string_view>
 #include <thread>
 #include <vector>
+
+#include "mount_namespace.h"
 
 namespace {
 using Clock = std::chrono::steady_clock;
@@ -282,7 +285,7 @@ struct Buffer {
 class Owner {
  public:
   fs::path control, mount, provider;
-  std::string identity;
+  std::string identity, mount_source;
   std::array<uint8_t, 16> id{};
   CustosJournal* journal = nullptr;
   CustosLinuxTPM* tpm = nullptr;
@@ -378,7 +381,7 @@ class Owner {
       }
       std::string type, source;
       return (fields >> type >> source) && type == "fuse.gocryptfs" &&
-             source == "aven-crypto:" + Hex(id.data(), id.size());
+             source == mount_source;
     }
     return false;
   }
@@ -418,11 +421,11 @@ class Owner {
       explicit_bzero(secret.data(), secret.size());
       return CUSTOS_ADAPTER_ERROR;
     }
-    child = Launch(provider,
-                   {"-q", "-fg", "-noexec", "-fsname",
-                    "aven-crypto:" + Hex(id.data(), id.size()), "-passfile",
-                    "/dev/stdin", (control / "data").string(), mount.string()},
-                   secret);
+    child =
+        Launch(provider,
+               {"-q", "-fg", "-noexec", "-fsname", mount_source, "-passfile",
+                "/dev/stdin", (control / "data").string(), mount.string()},
+               secret);
     explicit_bzero(secret.data(), secret.size());
     const auto deadline = Clock::now() + std::chrono::seconds(60);
     while (child > 0 && !Mounted(mount) && Clock::now() < deadline) {
@@ -681,6 +684,10 @@ int Run(int argc, char** argv) {
        std::string_view(argv[1]) != "recover") ||
       !UUID(argv[4]))
     return 2;
+  const auto prefix =
+      custos::MountNamespace(std::getenv("CUSTOS_MOUNT_NAMESPACE"));
+  if (!prefix)
+    return 2;
   umask(0077);
   prctl(PR_SET_DUMPABLE, 0);
   signal(SIGPIPE, SIG_IGN);
@@ -701,6 +708,8 @@ int Run(int argc, char** argv) {
       return 2;
     self.id[i] = value;
   }
+  self.mount_source =
+      std::string(*prefix) + ":" + Hex(self.id.data(), self.id.size());
   const bool create = std::string_view(argv[1]) == "create";
   auto result = self.Initialize(create);
   std::array<char, 1024> secret{};

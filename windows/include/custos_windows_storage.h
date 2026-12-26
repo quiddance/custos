@@ -12,6 +12,7 @@ struct StorageConfiguration {
   std::wstring alias;
   std::string identity;  // Authenticated inside the mounted filesystem.
   aven::windows::space_vault::Binary engine, controller;
+  ProviderNames names = ProviderNames::Legacy();
 };
 
 // Worker-confined native backend. It never grants application access, copies a

@@ -35,12 +35,15 @@ jobs:
             -Ltarget/release -lcustos -Wl,-rpath,"$PWD/target/release" -o target/hardware-smoke
           target/hardware-smoke
           c++ -std=c++17 -Wall -Wextra -Werror -pedantic -x c++ -fsyntax-only include/custos.h
+          c++ -std=c++20 -Wall -Wextra -Werror tests/adapter_names.cc -o target/adapter-names
+          target/adapter-names
       - name: Linux TPM contract (isolated software TPMs)
         if: runner.os == 'Linux'
         shell: bash
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libtss2-dev swtpm pkg-config
+          c++ -std=c++20 -Wall -Wextra -Werror -Iinclude -fsyntax-only linux/custos_linux_owner.cc
           test_dir=$(mktemp -d)
           trap 'rm -rf "$test_dir"' EXIT
           AVEN_TPM_TEST_DIR="$test_dir" sh linux/tests/run.sh
@@ -66,6 +69,8 @@ jobs:
           & .\target\release\hardware-smoke.exe
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" && cl /nologo /W4 /WX /std:c++20 /EHsc /DNOMINMAX /D_CRT_SECURE_NO_WARNINGS /Iinclude /Iwindows\include /c windows\src\custos_windows_hardware.cc /Fo:target\windows-hardware.obj"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" && cl /nologo /W4 /WX /std:c++20 /EHsc /DNOMINMAX /D_CRT_SECURE_NO_WARNINGS /Iinclude /Iwindows\include tests\adapter_names.cc /Fe:target\adapter-names.exe /Fo:target\adapter-names.obj && target\adapter-names.exe"
           exit $LASTEXITCODE
   portable:
     runs-on: ubuntu-latest

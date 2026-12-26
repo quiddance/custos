@@ -124,6 +124,8 @@ uint32_t Storage::Admit(void* context,
   return result;
 }
 uint32_t Storage::Acquire() {
+  if (!config_.names.valid())
+    return CUSTOS_INVALID;
   if (lease_) {
     if (!released_)
       return CUSTOS_BUSY;
@@ -235,8 +237,8 @@ bool Storage::CheckRoots() const {
 }
 bool Storage::StartOwner() {
   if (!provider_ || (!provider_->Ready() && !owns_mount()))
-    provider_ =
-        std::make_unique<sv::Provider>(config_.engine, config_.controller);
+    provider_ = std::make_unique<sv::Provider>(
+        config_.engine, config_.controller, config_.names);
   if (!provider_->StartOwner())
     return false;
   state_.owner = provider_->pid();

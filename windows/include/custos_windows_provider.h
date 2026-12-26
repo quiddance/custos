@@ -1,6 +1,7 @@
 #ifndef CUSTOS_WINDOWS_PROVIDER_H_
 #define CUSTOS_WINDOWS_PROVIDER_H_
 
+#include "custos_windows_names.h"
 #include "custos_windows_native.h"
 
 #include <winioctl.h>
@@ -19,6 +20,7 @@
 #endif
 
 namespace aven::windows::space_vault {
+using ::custos::windows::ProviderNames;
 
 class Handle {
  public:
@@ -203,9 +205,13 @@ inline Handle AdmitBinary(const Binary& binary) {
   return actual && *actual == binary.sha256 ? std::move(file) : Handle{};
 }
 
-inline std::vector<wchar_t> Environment(std::wstring_view owner,
-                                        DWORD provider,
-                                        uint64_t birth) {
+inline std::vector<wchar_t> Environment(
+    std::wstring_view owner,
+    DWORD provider,
+    uint64_t birth,
+    const ProviderNames& names = ProviderNames::Legacy()) {
+  if (!names.valid())
+    return {};
   struct Less {
     bool operator()(const std::wstring& left, const std::wstring& right) const {
       return _wcsicmp(left.c_str(), right.c_str()) < 0;
@@ -225,9 +231,9 @@ inline std::vector<wchar_t> Environment(std::wstring_view owner,
       entries[name] = std::move(value);
     }
   }
-  entries[L"AVEN_VAULT_OWNER"] = owner;
-  entries[L"AVEN_VAULT_PROVIDER_PID"] = std::to_wstring(provider);
-  entries[L"AVEN_VAULT_PROVIDER_BIRTH"] = std::to_wstring(birth);
+  entries[names.environment + L"_OWNER"] = owner;
+  entries[names.environment + L"_PROVIDER_PID"] = std::to_wstring(provider);
+  entries[names.environment + L"_PROVIDER_BIRTH"] = std::to_wstring(birth);
   std::vector<wchar_t> result;
   for (const auto& [name, value] : entries) {
     const auto line = name + L"=" + value;
@@ -564,7 +570,9 @@ inline PrivateDesktop::~PrivateDesktop() {
 // One application process owns this job; children never inherit its handle.
 class Provider {
  public:
-  Provider(Binary engine, Binary controller);
+  Provider(Binary engine,
+           Binary controller,
+           ProviderNames names = ProviderNames::Legacy());
   ~Provider();
   Provider(const Provider&) = delete;
   Provider& operator=(const Provider&) = delete;
@@ -575,8 +583,9 @@ class Provider {
   bool Initialize(const std::wstring& cipher,
                   std::span<const uint8_t, 32> key) {
     return PlainDirectory(cipher, true) && Start() &&
-           Command(L"--init=" + Quote(cipher) +
-                       L" --volumename=\"Aven Private Space\" --scryptn=17 "
+           Command(L"--init=" + Quote(cipher) + L" --volumename=" +
+                       Quote(names_.volume) +
+                       L" --scryptn=17 "
                        L"--streams=1",
                    key);
   }
@@ -640,7 +649,7 @@ class Provider {
     const DWORD exit_error = GetLastError();
     const DWORD wait =
         process_ ? WaitForSingleObject(process_.get(), 0) : WAIT_FAILED;
-    ReceiverSearch search{pid_, L"Aven Private Storage " + owner_};
+    ReceiverSearch search{pid_, names_.Receiver(owner_)};
     SetLastError(ERROR_SUCCESS);
     const bool enumerated =
         desktop_.get() && EnumDesktopWindows(desktop_.get(), &FindReceiver,
@@ -656,7 +665,7 @@ class Provider {
     SetLastError(ERROR_SUCCESS);
     Handle pipe;
     if (process_) {
-      const auto path = L"\\\\.\\pipe\\aven_private_storage_" + owner_;
+      const auto path = names_.Pipe(owner_);
       pipe.reset(CreateFileW(path.c_str(), GENERIC_READ | GENERIC_WRITE, 0,
                              nullptr, OPEN_EXISTING, 0, nullptr));
     }
@@ -804,7 +813,7 @@ class Provider {
   HWND receiver_window() const {
     if (!Ready() || !desktop_.Verify())
       return nullptr;
-    ReceiverSearch search{pid_, L"Aven Private Storage " + owner_};
+    ReceiverSearch search{pid_, names_.Receiver(owner_)};
     if (!EnumDesktopWindows(desktop_.get(), &FindReceiver,
                             reinterpret_cast<LPARAM>(&search)) ||
         search.count != 1)
@@ -859,8 +868,8 @@ class Provider {
             result.directory.get(), label.data(),
             static_cast<DWORD>(label.size()), &result.serial, &maximum, &flags,
             filesystem.data(), static_cast<DWORD>(filesystem.size())) ||
-        !TextEquals(label, L"Aven Private Space") ||
-        !TextEquals(filesystem, L"NTFS") || !result.serial)
+        !TextEquals(label, names_.volume) || !TextEquals(filesystem, L"NTFS") ||
+        !result.serial)
       return std::nullopt;
     std::array<wchar_t, 1024> resolved{};
     const DWORD count =
@@ -989,6 +998,8 @@ class Provider {
   }
 
   bool Start() {
+    if (!names_.valid())
+      return false;
     if (process_)
       return Ready();
     engine_file_ = AdmitBinary(engine_);
@@ -1035,7 +1046,7 @@ class Provider {
 #if defined(AVEN_SPACE_VAULT_TESTING)
     TraceStartForTesting("engine-launched");
 #endif
-    const auto pipe = L"\\\\.\\pipe\\aven_private_storage_" + owner_;
+    const auto pipe = names_.Pipe(owner_);
     const auto deadline = GetTickCount64() + 10000;
     while (Ready() && GetTickCount64() < deadline) {
       if (!receiver_window()) {
@@ -1098,7 +1109,7 @@ class Provider {
         startup.lpAttributeList, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
         inherited.data(), input ? sizeof(inherited) : sizeof(HANDLE), nullptr,
         nullptr);
-    auto environment = Environment(owner_, pid_, birth_);
+    auto environment = Environment(owner_, pid_, birth_, names_);
     auto command = Quote(executable) + L" " + std::wstring(arguments);
     PROCESS_INFORMATION child{};
     const bool created =
@@ -1163,6 +1174,7 @@ class Provider {
   }
 
   Binary engine_, controller_;
+  const ProviderNames names_;
   // Declared before the job so existing scoped kill-on-close fallback runs
   // before releasing this desktop. Normal Stop observes exit before Close.
   PrivateDesktop desktop_;
@@ -1180,8 +1192,10 @@ class Provider {
   DWORD controller_timeout_ = 60000;
 };
 
-inline Provider::Provider(Binary engine, Binary controller)
-    : engine_(std::move(engine)), controller_(std::move(controller)) {}
+inline Provider::Provider(Binary engine, Binary controller, ProviderNames names)
+    : engine_(std::move(engine)),
+      controller_(std::move(controller)),
+      names_(std::move(names)) {}
 inline Provider::~Provider() = default;
 
 }  // namespace aven::windows::space_vault
