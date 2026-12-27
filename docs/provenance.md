@@ -301,3 +301,7 @@ The requirement was explicit password enrollment without an available hardware p
 ## Native integration names, 26 December 2026
 
 QUI-295 separates host configuration from vault identity. Custos a90a222 and Aven 41f2e135 supplied the existing guardian arguments, Linux mount-source checks and Windows provider conventions. The adapters now take explicit host names. The new fixtures use synthetic labels. They exercise argument construction and validation without mounting live storage. No third-party assets, dependencies or implementation sources were added.
+
+## Dependency notices, 27 December 2026
+
+The registry packages in Cargo.lock at 1448242 were checked against their checksum-matched crate manifests. THIRD_PARTY.md now records the locked serde, serde_core, serde_derive and serde_json versions. The inventory check compares the table with Cargo metadata across targets and features. It does not identify which optional components a particular application ships.

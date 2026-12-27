@@ -18,6 +18,9 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install 1.96.0 --profile minimal --component rustfmt,clippy
+      - name: Check dependency notices
+        if: runner.os == 'Linux'
+        run: RUSTUP_TOOLCHAIN=1.96.0 python3 tests/check_inventory.py
       - run: cargo +1.96.0 fmt --check
       - run: cargo +1.96.0 clippy --locked --all-targets --all-features -- -D warnings
       - run: cargo +1.96.0 clippy --locked --all-targets --no-default-features -- -D warnings
