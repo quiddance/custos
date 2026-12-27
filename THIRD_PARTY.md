@@ -1,6 +1,6 @@
 # Third-party dependencies
 
-Generated from Cargo.lock on 29 November 2026. This includes optional, build, test and target-specific dependencies; it is not a list of libraries present in every binary. Licenses below are the packages' declared SPDX expressions. Cargo.lock records the registry checksums.
+Checked against Cargo.lock on 27 December 2026. This includes optional, build, test and target-specific dependencies; it is not a list of libraries present in every binary. Licenses below are the packages' declared SPDX expressions. Cargo.lock records the registry checksums.
 
 The SDK uses RustCrypto for cryptographic operations and bundled SQLite for its optional metadata journal. No APFS, cppcryptfs, Dokany, gocryptfs, Apple framework implementation or Windows SDK is included in this source repository. Adapters and released binary bundles need their own license and notice review.
 
@@ -51,10 +51,10 @@ The SDK uses RustCrypto for cryptographic operations and bundled SQLite for its 
 | [rsqlite-vfs](https://crates.io/crates/rsqlite-vfs/0.2.0) | 0.2.0 | MIT |
 | [rusqlite](https://crates.io/crates/rusqlite/0.43.0) | 0.43.0 | MIT |
 | [rustix](https://crates.io/crates/rustix/1.1.6) | 1.1.6 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT |
-| [serde](https://crates.io/crates/serde/1.0.229) | 1.0.229 | MIT OR Apache-2.0 |
-| [serde_core](https://crates.io/crates/serde_core/1.0.229) | 1.0.229 | MIT OR Apache-2.0 |
-| [serde_derive](https://crates.io/crates/serde_derive/1.0.229) | 1.0.229 | MIT OR Apache-2.0 |
-| [serde_json](https://crates.io/crates/serde_json/1.0.154) | 1.0.154 | MIT OR Apache-2.0 |
+| [serde](https://crates.io/crates/serde/1.0.230) | 1.0.230 | MIT OR Apache-2.0 |
+| [serde_core](https://crates.io/crates/serde_core/1.0.230) | 1.0.230 | MIT OR Apache-2.0 |
+| [serde_derive](https://crates.io/crates/serde_derive/1.0.230) | 1.0.230 | MIT OR Apache-2.0 |
+| [serde_json](https://crates.io/crates/serde_json/1.0.157) | 1.0.157 | MIT OR Apache-2.0 |
 | [sha2](https://crates.io/crates/sha2/0.10.9) | 0.10.9 | MIT OR Apache-2.0 |
 | [shlex](https://crates.io/crates/shlex/2.0.1) | 2.0.1 | MIT OR Apache-2.0 |
 | [smallvec](https://crates.io/crates/smallvec/1.16.6) | 1.16.6 | MIT OR Apache-2.0 |
